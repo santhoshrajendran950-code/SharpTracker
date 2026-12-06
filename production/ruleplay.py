@@ -8,7 +8,8 @@ without the extra filters picks.py adds.
 
 THE RULE: >=2 wallets on a side, each a v4 sharp with >3% hold and >2x its own
 career median (check.mark_xgate), and no v4 sharp on the other side. That is the
-`live` row in shadow.py. No conviction bar, line-move gate or price window.
+`live` row in shadow.py. No conviction bar or price window. Since 2026-12-06 (EXP-040) a side whose
+largest sharp's line is moving away is not sent.
 
 TITLES: one email per play, under the strongest title it meets.
     "Rule-based_play + conv>=70"  the largest sharp on the side has conv >= 70
@@ -75,7 +76,8 @@ def render(hs, lead, title, pick):
     lines = [title, "",
              f"{pick} — {lead.get('game')} ({lead.get('league')})",
              f"Starts {st:%a %-I:%M %p %Z} · market now {chk.am(now_px)} ({now_px * 100:.0f}¢) "
-             "· Polymarket reference, shop your book", "",
+             "· Polymarket reference, shop your book",
+             f"Skip if worse than {chk.am(min(now_px + chk.MAX_CHASE, 0.97))}" if 0 < now_px < 1 else "", "",
              f"Sharps on this side ({len({h['wallet'] for h in hs})}):"]
     for h in sorted(hs, key=lambda x: -(x.get("stake") or 0)):
         lines.append(f"  {h.get('user')}: ${h.get('stake') or 0:,.0f} on {h.get('market')} "
@@ -99,6 +101,8 @@ def select(rows_path, out_path):
         if key in seen:
             continue
         lead = max(hs, key=lambda h: h.get("stake") or 0)
+        if getattr(chk, "LINEMOVE_VETO", False) and lead.get("move_tier") == "away":
+            continue          # EXP-040: not sent; it can still fire if the line turns
         title = TITLE_CONV if (lead.get("conv") or 0) >= MIN_CONV else TITLE
         try:
             pick = PK.settle_pick_text(lead)
