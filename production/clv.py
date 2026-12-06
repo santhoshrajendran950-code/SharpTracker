@@ -93,7 +93,7 @@ def main():
 
     seen, uniq = set(), []
     for r in rows:
-        k = (r["slug"], r["market"], r["side"], r["user"])
+        k = (r["slug"], r["market"], r["side"], (r.get("wallet") or r["user"]))
         if k not in seen:
             seen.add(k)
             uniq.append(r)

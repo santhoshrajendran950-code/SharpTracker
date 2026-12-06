@@ -52,7 +52,7 @@ def _load():
             if s.get("won") is None or not (0 < (s.get("entry") or 0) < 1):
                 continue
             # one outcome per wallet-game: the largest leg stands for the game
-            g = (s.get("user"), s.get("slug"))
+            g = (s.get("wallet") or s.get("user"), s.get("slug"))
             if g not in games or (s.get("stake") or 0) > (games[g].get("stake") or 0):
                 games[g] = s
     rec = {}

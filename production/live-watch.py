@@ -81,7 +81,7 @@ def plist(v):
 def short(name, wallet):
     if not name or name.lower().startswith("0x"):
         return (wallet or name)[:10] + "…"
-    return name if len(name) <= 22 else name[:21] + "…"
+    return name if len(name) <= 20 else name[:19] + "…"   # same cut as check.short
 
 
 def money(n):

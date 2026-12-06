@@ -47,7 +47,7 @@ def load(days=None, model=None):
         return []
     seen, uniq = set(), []
     for r in rows:
-        k = (r.get("slug"), r.get("market"), r.get("side"), r.get("user"))
+        k = (r.get("slug"), r.get("market"), r.get("side"), r.get("wallet") or r.get("user"))
         if k in seen:
             continue
         seen.add(k)
@@ -105,7 +105,7 @@ def block(label, rs, show_clv=True):
         return
     w = sum(1 for x in rs if x["won"])
     games = len({x["slug"] for x in rs})
-    indep = len({(x["user"], x["slug"]) for x in rs})
+    indep = len({(x.get("wallet") or x["user"], x["slug"]) for x in rs})
     r = roi(rs)
     cl = [x["clv"] for x in rs if x.get("clv") is not None]
     line = (f"  {label:18} {w:>3}/{len(rs):<3} {w/len(rs)*100:>5.1f}%   "
@@ -152,7 +152,7 @@ def main():
 
     good = [x for x in scored if 0 < (x.get("entry") or 0) < 1]
     games = len({x["slug"] for x in good})
-    indep = len({(x["user"], x["slug"]) for x in good})
+    indep = len({(x.get("wallet") or x["user"], x["slug"]) for x in good})
     r = roi(good)
     ci = boot_roi(good)
 

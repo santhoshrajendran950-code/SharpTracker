@@ -82,7 +82,7 @@ def main():
     # de-duplicate: the same position gets logged every morning it stays open
     seen, uniq = set(), []
     for r in rows:
-        k = (r["slug"], r["market"], r["side"], r["user"])
+        k = (r["slug"], r["market"], r["side"], (r.get("wallet") or r["user"]))
         if k not in seen:
             seen.add(k)
             uniq.append(r)
@@ -125,7 +125,7 @@ def main():
         rs = [x for x in scored if x["why"] == tier]
         # legs of one trader's stack on one game share an outcome — they are
         # ONE event, not several. Counting them separately overstates the record.
-        indep = len({(x["user"], x["slug"]) for x in rs})
+        indep = len({(x.get("wallet") or x["user"], x["slug"]) for x in rs})
         print(f"  {tier:10} {rate(rs)}   {roi(rs)}   {indep} game(s)")
 
     print("\nBY TRAIT")
@@ -140,7 +140,7 @@ def main():
     for label, fn in traits:
         print(f"  {label:16} {rate([x for x in scored if fn(x)])}")
 
-    indep = len({(x["user"], x["slug"]) for x in scored})
+    indep = len({(x.get("wallet") or x["user"], x["slug"]) for x in scored})
     print("-" * 78)
     print(f"  {'OVERALL':10} {rate(scored)}   {roi(scored)}   {indep} game(s)")
     print(f"\n{len(scored)} settled legs represent only {indep} independent outcomes.")

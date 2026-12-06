@@ -40,7 +40,7 @@ def main():
     # one row per (slug, market, side, user): the ledger re-logs on stake growth
     seen = {}
     for r in rows:
-        seen[(r["slug"], r["market"], r["side"], r["user"])] = r
+        seen[(r["slug"], r["market"], r["side"], r.get("wallet") or r["user"])] = r
     rows = list(seen.values())
     cache = {}
     graded = []

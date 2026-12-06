@@ -114,7 +114,7 @@ def short(name, wallet):
     """Wallets with no display name report a raw '0xabc…-<timestamp>' string."""
     if not name or name.lower().startswith("0x"):
         return (wallet or name)[:10] + "…"
-    return name if len(name) <= 22 else name[:21] + "…"
+    return name if len(name) <= 20 else name[:19] + "…"   # same cut as check.short
 
 
 def build_slate():
@@ -332,7 +332,8 @@ def main():
                 "logged": now.isoformat(), "slug": r["slug"], "game": r["game"],
                 "league": r["league"], "market": r["market"], "side": r["side"],
                 "why": r["why"], "stake": r["stake"], "entry": r["entry"],
-                "user": r["user"], "rank": r["rank"], "hold": r["hold"],
+                "user": r["user"], "wallet": r.get("wallet"),
+                "rank": r["rank"], "hold": r["hold"],
                 "stack": r.get("stack", 1), "dog": r["dog"], "fresh": r["fresh"],
                 "start": r["start"],
             }) + "\n")

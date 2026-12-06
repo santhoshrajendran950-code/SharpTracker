@@ -249,9 +249,19 @@ def am(p):
 
 
 def short(n, w):
+    """Display label only. NEVER a key: names are cut, and every script used to
+    cut them differently (20 here, 22 in scan/bettors/today/live-watch), so one
+    wallet logged under two names. Key on ident()."""
     if not n or n.lower().startswith("0x"):
         return (w or n)[:10] + "…"
     return n if len(n) <= 20 else n[:19] + "…"
+
+
+def ident(r):
+    """The trader a row belongs to: the full proxy wallet when the row has one
+    (every row logged since 2026-12-06, and older rows that
+    tools/backfill_wallet.py could map), else the display name."""
+    return r.get("wallet") or r.get("user")
 
 
 def m0(n):
@@ -397,13 +407,13 @@ def log_signals(rows, source, now):
                 except ValueError:
                     continue
                 seen[(d.get("slug"), d.get("market"), d.get("side"),
-                      d.get("user"))] = d.get("stake") or 0
+                      ident(d))] = d.get("stake") or 0
     except FileNotFoundError:
         pass
 
     new = []
     for r in rows:
-        k = (r["slug"], r["market"], r["side"], r["user"])
+        k = (r["slug"], r["market"], r["side"], ident(r))
         prev = seen.get(k)
         if prev is not None and prev > 0 and abs(r["stake"] - prev) / prev <= GROWTH_PCT:
             continue
@@ -415,6 +425,7 @@ def log_signals(rows, source, now):
             "market": r["market"], "side": r["side"],
             "why": r.get("why") or r.get("tier") or "BOARD",
             "stake": r["stake"], "entry": r["entry"], "user": r["user"],
+            "wallet": r.get("wallet"),
             "rank": r["rank"], "hold": r["hold"],
             "stack": r.get("stack", 1), "dog": r["dog"], "fresh": r["fresh"],
             "consensus": r.get("consensus", 1), "opposed": r.get("opposed", 0),

@@ -50,7 +50,7 @@ def load():
     seen = {}
     for f in sorted(glob.glob(os.path.join(LIVE, "ledgers", "*.json"))):
         for s in json.load(open(f)).get("signals", []):
-            k = (s["slug"], s["market"], s["side"], s["user"])
+            k = (s["slug"], s["market"], s["side"], s.get("wallet") or s["user"])
             if k in seen or s.get("won") is None: continue
             seen[k] = 1
             try: t = int(datetime.fromisoformat(s["start"]).timestamp())

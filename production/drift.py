@@ -62,7 +62,7 @@ def main():
         mins = (start - now).total_seconds() / 60
         if mins <= 0 or mins / 60 > hours:
             continue
-        k = (r.get("slug"), r.get("market"), r.get("side"), r.get("user"))
+        k = (r.get("slug"), r.get("market"), r.get("side"), r.get("wallet") or r.get("user"))
         if k not in live or r["logged"] > live[k]["logged"]:
             live[k] = r
 
