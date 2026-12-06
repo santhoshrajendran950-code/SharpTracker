@@ -27,7 +27,7 @@ def load_signals(d0, d1):
     seen = {}
     for f in sorted(glob.glob(os.path.join(LIVE, "ledgers", "*.json"))):
         for s in json.load(open(f)).get("signals", []):
-            k = (s["slug"], s["market"], s["side"], s["user"])
+            k = (s["slug"], s["market"], s["side"], s.get("wallet") or s["user"])
             if k not in seen or s["logged"] < seen[k]["logged"]:
                 seen[k] = s                      # the FIRST time it was suggested
     rows = [s for s in seen.values() if d0 <= (s.get("start") or "")[:10] <= d1 and s.get("won") is not None]

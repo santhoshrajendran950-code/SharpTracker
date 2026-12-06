@@ -78,7 +78,7 @@ def get_all(base_url, page=100, max_pages=20):
 def short(n, w):
     if not n or n.lower().startswith("0x"):
         return (w or n)[:10] + "…"
-    return n if len(n) <= 22 else n[:21] + "…"
+    return n if len(n) <= 20 else n[:19] + "…"   # same cut as check.short
 
 
 def money(n):

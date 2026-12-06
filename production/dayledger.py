@@ -134,7 +134,7 @@ def reason_section(day, settled, bets):
             "stake": round(s["stake"]), "entry": round(s.get("entry") or 0, 3),
             "close": round(s["close"], 3) if s.get("close") is not None else None,
             "clv_pts": round(s["clv"] * 100, 1) if s.get("clv") is not None else None,
-            "user": s["user"], "hold": round(s.get("hold") or 0, 1),
+            "user": s["user"], "wallet": s.get("wallet"), "hold": round(s.get("hold") or 0, 1),
             "dog": s.get("dog"), "fresh": s.get("fresh"), "stack": s.get("stack"),
             "side": s["side"], "market": s.get("market"), "game": s.get("game"),
         })
@@ -199,7 +199,7 @@ def main():
                 or (r.get("start") or "")[:10] == day]
     seen, sigs = set(), []
     for r in sorted(day_rows, key=lambda x: x["logged"]):
-        k = (r["slug"], r["market"], r["side"], r["user"])
+        k = (r["slug"], r["market"], r["side"], (r.get("wallet") or r["user"]))
         if k in seen:
             continue
         seen.add(k)
