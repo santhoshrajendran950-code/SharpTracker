@@ -128,7 +128,12 @@ def fired(hits, now):
         first = datetime.fromisoformat(seen.get(k, "1970-01-01T00:00:00+00:00"))
         return _v4(h) and _rel(h) > 2.0 and timedelta(0) <= _start(h) - first <= LATE
 
+    nba = [h for h in rows if h.get("league") == "NBA"]
     return {
+        # EXP-041 (2026-11-05): NBA forward test. nba2 is the candidate, nba1 the
+        # baseline it has to beat; judged on follower CLV at ~200 plays, not ROI.
+        "nba1": _fire(nba, _v4, 1, _v4),
+        "nba2": _fire(nba, _v4, 2, _v4),
         "live": _fire(rows, lambda h: bool(h.get("xg_ok")) and _v4(h), 1, _v4),
         "r1": _fire(rows, r1_sharp, 2, r1_sharp),
         "r2": _fire(rows, r2_sharp, 1, None),
@@ -173,6 +178,31 @@ def log(hits, now):
     return dict(new)
 
 
+_EVENTS = {}
+
+
+def closing_price(r):
+    """Last traded price of this side before the start, or None."""
+    try:
+        if r["slug"] not in _EVENTS:
+            ev = chk.get(f"https://gamma-api.polymarket.com/events?slug={r['slug']}") or []
+            _EVENTS[r["slug"]] = ev[0] if ev else {}
+        for m in _EVENTS[r["slug"]].get("markets") or []:
+            if (m.get("question") or "").strip() != (r.get("market") or "").strip():
+                continue
+            outs, toks = json.loads(m.get("outcomes") or "[]"), json.loads(m.get("clobTokenIds") or "[]")
+            if r.get("side") not in outs:
+                return None
+            st = int(_start(r).timestamp())
+            js = chk.get(f"https://clob.polymarket.com/prices-history?market={toks[outs.index(r['side'])]}"
+                         f"&startTs={st - 3600}&endTs={st}&fidelity=1") or {}
+            h = js.get("history") or []
+            return h[-1]["p"] if h else None
+    except Exception:
+        return None
+    return None
+
+
 def settle():
     """Grade finished shadow plays with settle.resolve, as picks.settle_all does."""
     import settle as S
@@ -190,6 +220,15 @@ def settle():
                 continue
             r["result"], r["detail"] = ("won" if won else "lost"), why
             done += 1
+    # Closing price for the NBA rules (EXP-041): the scoreboard is follower CLV,
+    # close minus the price when the rule fired.
+    for r in rows:
+        if r.get("rule") in ("nba1", "nba2") and r.get("result") and r.get("close") is None:
+            c = closing_price(r)
+            if c is not None:
+                r["close"] = c
+                r["clv"] = round(c - (r.get("now") or r.get("entry") or 0), 4)
+                done += 1
     if done:
         tmp = SHADOW + ".tmp"
         with open(tmp, "w") as f:
@@ -209,6 +248,18 @@ def report():
         flat = [(1 / (r["entry"] + VIG) - 1) if r["result"] == "won" else -1.0 for r in g]
         roi = f"{sum(flat) / len(flat) * 100:+.1f}%" if flat else "—"
         print(f"{rule:6} {len(rs):>6} {len(g):>7} {w:>4}-{len(g) - w:<4} {roi:>9}")
+    # EXP-041: NBA candidate vs baseline, priced at the moment the rule fired.
+    print(f"\nEXP-041 NBA (at the price when fired + {VIG:.3f}; decide on CLV at ~200 plays)")
+    for rule in ("nba1", "nba2"):
+        g = [r for r in rows if r["rule"] == rule and r.get("result") in ("won", "lost")
+             and 0 < (r.get("now") or r.get("entry") or 0) < 0.985]
+        px = lambda r: r.get("now") or r.get("entry")
+        flat = [(1 / (px(r) + VIG) - 1) if r["result"] == "won" else -1.0 for r in g]
+        c = [r["clv"] for r in g if r.get("clv") is not None]
+        w = sum(r["result"] == "won" for r in g)
+        print(f"{rule:6} graded {len(g):>4}  {w}-{len(g) - w}  ROI "
+              + (f"{sum(flat) / len(flat) * 100:+.1f}%" if flat else "—")
+              + "  CLV " + (f"{sum(c) / len(c) * 100:+.2f} pts (n={len(c)})" if c else "—"))
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ cd "$(dirname "$0")" || exit 1
 # Only EMAIL_TO is visible on the message. Everyone in EMAIL_BCC is blind-copied,
 # so recipients never see each other's addresses.
 EMAIL_TO="YOUR_EMAIL@example.com"
-EMAIL_BCC="BCC_RECIPIENT_1@example.com,BCC_RECIPIENT_2@example.com"
+EMAIL_BCC="BCC_RECIPIENT_1@example.com,BCC_RECIPIENT_2@example.com,BCC_RECIPIENT_3@example.com"
 THRESHOLD=${ALERT_THRESHOLD:-65}   # v3 band 60-69 is break-even in both windows; 65 = its upper half, informational only
 ACTIVE_FROM=8          # local hour; outside this window there is nothing to bet
 ACTIVE_TO=23
@@ -30,7 +30,11 @@ rm -f "$PLAYS"
 # horizon was clamped to local midnight, so the 11pm run looked one hour ahead
 # and money going down tonight on tomorrow's slate reached no inbox.
 HOURS=${ALERT_HOURS:-36}
-OUT=$(/usr/bin/python3 check.py --alert "$THRESHOLD" --hours "$HOURS" --alert-json "$PLAYS" 2>&1)
+RULEROWS=/tmp/.ruleplay-rows.json
+RULEBOX=/tmp/.ruleplay-outbox.json
+RULEBODY=/tmp/.ruleplay-body.txt
+rm -f "$RULEROWS" "$RULEBOX"
+OUT=$(/usr/bin/python3 check.py --alert "$THRESHOLD" --hours "$HOURS" --alert-json "$PLAYS" --rule-json "$RULEROWS" 2>&1)
 CODE=$?
 
 if [ $CODE -ne 0 ]; then
@@ -38,6 +42,26 @@ if [ $CODE -ne 0 ]; then
   /usr/bin/osascript -e "display notification \"alert scan failed (exit $CODE)\" with title \"Sharp Alert\"" 2>/dev/null
   exit $CODE
 fi
+
+# Rule-based plays (ruleplay.py, 2026-11-04): separate emails, same recipients.
+# Runs before the "nothing new" exit below, because a rule play can fire on a run
+# with no new alert. One failing send is logged and retried next run.
+if [ -s "$RULEROWS" ]; then
+  N=$(/usr/bin/python3 ruleplay.py --select "$RULEROWS" "$RULEBOX" 2>>"$LOG" | tail -1)
+  case "$N" in ''|*[!0-9]*) echo "[$(date '+%F %T %Z')] ruleplay select failed" >> "$LOG"; N=0 ;; esac
+  i=0
+  while [ "$i" -lt "$N" ]; do
+    RKEY=$(/usr/bin/python3 -c "import json;print(json.load(open('$RULEBOX'))[$i]['key'])")
+    RSUBJ=$(/usr/bin/python3 -c "import json;print(json.load(open('$RULEBOX'))[$i]['subject'])")
+    /usr/bin/python3 -c "import json;open('$RULEBODY','w').write(json.load(open('$RULEBOX'))[$i]['body'])"
+    if send_mail "$RSUBJ" "$RULEBODY" "$EMAIL_TO" "$EMAIL_BCC"; then
+      /usr/bin/python3 ruleplay.py --sent "$RKEY" "$RULEBOX" 2>>"$LOG"
+      echo "[$(date '+%F %T %Z')] emailed '$RSUBJ': $RKEY" >> "$LOG"
+    fi
+    i=$((i+1))
+  done
+fi
+rm -f "$RULEROWS" "$RULEBOX" "$RULEBODY"
 
 if [ -z "$OUT" ]; then
   echo "[$(date '+%F %T %Z')] nothing new >= $THRESHOLD" >> "$LOG"

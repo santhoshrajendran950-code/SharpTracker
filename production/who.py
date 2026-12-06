@@ -157,10 +157,10 @@ def main():
     if allp["pnl"] >= chk.MIN_PNL:
         bars.append(f"P/L >= {chk.m0(chk.MIN_PNL)}")
     # depth + form bars, 2026-10-14 — same thresholds passes() applies via annotate_record()
-    if prior["pnl"] >= chk.MIN_PRIOR_PNL and prior["vol"] >= chk.MIN_PRIOR_VOL:
-        bars.append(f"prior P/L >= {chk.m0(chk.MIN_PRIOR_PNL)} on >= {chk.m0(chk.MIN_PRIOR_VOL)}")
+    if mon["pnl"] >= chk.MIN_MONTH_PNL and mon["vol"] >= chk.MIN_MONTH_VOL:
+        bars.append(f"30d P/L >= {chk.m0(chk.MIN_MONTH_PNL)} on >= {chk.m0(chk.MIN_MONTH_VOL)}")
     else:
-        fails.append(f"THIN RECORD — {chk.m0(prior['pnl'])} on {chk.m0(prior['vol'])} before the last 30d")
+        fails.append(f"THIN RECORD — {chk.m0(mon['pnl'])} on {chk.m0(mon['vol'])} in the last 30d")
     if not (mon["vol"] >= chk.FORM_MIN_VOL and mh is not None and mh < chk.FORM_MAX_LOSS):
         bars.append(f"not cold (month hold >= {chk.FORM_MAX_LOSS:+.0f}% or < {chk.m0(chk.FORM_MIN_VOL)} month vol)")
     else:
