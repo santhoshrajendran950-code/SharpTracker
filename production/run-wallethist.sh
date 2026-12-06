@@ -42,4 +42,13 @@ if [ $CODE -ne 0 ]; then
 fi
 
 echo "[$(date '+%F %T %Z')] ${DUR}s · $(echo "$OUT" | grep -m1 '^built' | sed 's|^built [^ ]* — ||')" >> "$LOG"
+
+# Backfill (whbackfill.py, Santhosh 2026-11-05: "set a scheduler to ingest all
+# necessary data"). --build above wipes anything not from research windows, so
+# first re-apply the cached backfilled wagers, then pull more: traders on the last
+# 21 days of email boards with < 20 stored wagers, plus a weekly NBA closing-line
+# record for each. It pauses while any sweep holds the lock and stops after 150
+# minutes; the next night resumes where it left off.
+/usr/bin/python3 whbackfill.py --apply >> whbackfill.log 2>&1
+/usr/bin/python3 whbackfill.py --recent 21 --max-minutes 150 >> whbackfill.log 2>&1
 exit 0
