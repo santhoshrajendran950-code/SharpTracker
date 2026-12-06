@@ -58,6 +58,14 @@ MONTH_POOL = 500
 #                   order outcomes (every one flips sign between windows), so
 #                   the score is only meaningful where picks.py applies it.
 MODEL_VERSION = "v4"
+LINEMOVE_VETO = True    # EXP-040 (2026-12-06): an "away" row is not emailed as a play, and
+                        # ruleplay.py drops a side whose lead row is "away". Listed once as
+                        # context, like a contested side. Evidence: EXP-030 live, away
+                        # -16.7% [-30, -1] on 54 games; NFL 2026 wk 1-12 -19.8% [-31, -7] on
+                        # 64 games (results/live/nfl-backcheck-2026-12-06.md). False = revert.
+MAX_CHASE = 0.03        # emailed plays print "skip if worse than now + 3c". A judgment, not a
+                        # fitted number: past it a follower is paying most of the move the
+                        # sharp's entry captured. Tune in the weekly review.
 LINEMOVE = True         # EXP-030 (2026-10-07): stamp every row with the line-move tier
                         # (linemove.py). "toward" rows go first in the email; "away"/"flat"
                         # (the bottom 60% by predicted move) are alerts only — picks.py gates.
@@ -956,7 +964,14 @@ def main():
             fresh = [h for h in fresh if id(h) in ok_]
         except Exception as e:
             print(f"(nba one-per-game skipped: {e})", file=sys.stderr)
+        # EXP-040: a line already moving away from the sharp is not a play.
+        moved = []
+        if LINEMOVE_VETO:
+            moved = [h for h in fresh if h.get("move_tier") == "away"]
+            fresh = [h for h in fresh if h.get("move_tier") != "away"]
+            moved = [h for h in moved if key(h) not in noted]
         held.sort(key=lambda h: -h["conv"])
+        moved.sort(key=lambda h: -h["conv"])
         _ord = {"toward": 0, "flat": 1, "away": 2}
         fresh.sort(key=lambda h: (_ord.get(h.get("move_tier"), 1), -h["conv"]))   # EXP-030: line moving toward first
         if fresh or held:
@@ -974,6 +989,8 @@ def main():
                 print(f"({len(held)} withheld — contested: a tracked sharp is on the other side)")
             if nba_held:
                 print(f"({nba_held} more NBA held back — one play per game)")
+            if moved and fresh:
+                print(f"({len(moved)} withheld — line moving away from the sharp)")
             print()
             for h in fresh:
                 mins = (h["start"] - now).total_seconds() / 60
@@ -989,7 +1006,7 @@ def main():
                 if h.get("move_tier") == "toward":
                     tags.append(f"line moving TOWARD this side ({h['move']:+.1f} pts expected)")
                 elif h.get("move_tier"):
-                    tags.append(f"line {'moving AWAY' if h['move_tier']=='away' else 'flat'} ({h['move']:+.1f} pts) — alert only, not a pick")
+                    tags.append(f"line {'moving AWAY' if h['move_tier']=='away' else 'flat'} ({h['move']:+.1f} pts) — not a graded pick")
                 print(f"[{h['conv']:.0f}] {m0(h['stake'])} on {h['side']}  {am(h['entry'])}")
                 print(f"     {h['league']} · {h['game']} · {h['start'].astimezone():%-I:%M %p}"
                       f" (in {int(mins//60)}h{int(mins%60):02d}m)")
@@ -998,6 +1015,10 @@ def main():
                       f"{m0(h['pnl'])} lifetime P/L")
                 if tags:
                     print(f"     >> {' | '.join(tags)}")
+                px = h.get("now") or 0
+                if 0 < px < 1:
+                    print(f"     Bet at {am(px)} or better · skip if worse than "
+                          f"{am(min(px + MAX_CHASE, 0.97))} (Polymarket now; shop your book)")
                 print()
             if held:
                 print("WITHHELD — contested (a tracked sharp is fading this side; "
@@ -1009,6 +1030,15 @@ def main():
                           f" · {h['user'][:16]} · in {int(mins//60)}h{int(mins%60):02d}m")
                 if len(held) > HELD_SHOW:
                     print(f"  (+{len(held) - HELD_SHOW} more)")
+                print()
+            if moved and fresh:
+                print("WITHHELD — line moving away from the sharp (EXP-040):")
+                for h in moved[:HELD_SHOW]:
+                    print(f"  [{h['conv']:.0f}] {m0(h['stake'])} {h['side'][:28]} {am(h['entry'])}"
+                          f" → {am(h.get('now'))} · {h['league']} {h['game'][:30]}"
+                          f" · {h['user'][:16]} ({h.get('move', 0):+.1f} pts)")
+                if len(moved) > HELD_SHOW:
+                    print(f"  (+{len(moved) - HELD_SHOW} more)")
                 print()
             print("Informational only — what anonymous traders hold. Not advice.")
         if alert_json:
@@ -1024,6 +1054,9 @@ def main():
         stamp = now.isoformat()
         for h in fresh:
             alerted[key(h)] = stamp
+        if fresh:
+            for h in moved:           # listed once; if the line turns it can still email
+                noted[key(h)] = stamp
         for h in held:
             noted[key(h)] = stamp     # mentioned once as contested; if the
                                       # opposition clears it is still unalerted

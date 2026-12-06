@@ -83,7 +83,15 @@ entered, +2.8 pts per sd). Tiers by research quintile: **toward** (top 40%),
 | Tier | Board | Email | Pick |
 |---|---|---|---|
 | toward | `Move` column, e.g. `toward +2.1` | listed first, tagged | eligible |
-| flat / away | `Size` shows `alert` | listed after, tagged "alert only" | **never** (`picks.LINEMOVE_GATE`) |
+| flat | `Size` shows `alert` | listed after, tagged "not a graded pick" | **never** (`picks.LINEMOVE_GATE`) |
+| away | `Size` shows `alert` | **withheld** since 2026-12-06 (EXP-040): listed once under "WITHHELD — line moving away", never as a play; rule-based play emails drop the side | **never** |
+
+**EXP-040 veto (2026-12-06, `check.LINEMOVE_VETO`).** Evidence: EXP-030 live
+"away" −16.7% [−30, −1] on 54 games; NFL 2026 weeks 1–12 −19.8% [−31, −7] on
+64 games, while toward/flat ran +9.3% [−1, +21] on 96
+(`results/live/nfl-backcheck-2026-12-06.md`). Every emailed play now also
+prints "Bet at X or better · skip if worse than X + 3¢" (`check.MAX_CHASE`, a
+judgment, not fitted). Revert: `LINEMOVE_VETO = False`.
 
 Evidence (out of sample, test windows ≥ 2026-04): quintiles ran −3.15 →
 +2.55 pts CLV and −7.3% → −1.3% ROI at T-60; the bottom 60% lost 6–7% in

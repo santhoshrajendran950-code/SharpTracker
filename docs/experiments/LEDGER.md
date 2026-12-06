@@ -369,3 +369,16 @@ post-mortem (Cobalt Osprey) → EXP-032. Four picks unsettled, two stale.
 - **Candidate v6 (`score.py`, stdlib):** points for sized sharps (+10/+25/+30), other sharps (+3, capped at +6), contested −30, line move (−25 / −5 / +5), lead's big-bet record ±5. BET = ≥ 2 sized sharps AND uncontested AND line not ≥ 2 pts against. **BET: 348 plays / 334 games, +7.7% [−0.2, +15.7], 9/14 months, CLV +0.08.** By period −5.5% / +16.8% / +7.3%. Bands 0–40 −3.8%, 40–55 −4.2%, 55–70 −0.1%, 70–85 +0.6%, 85+ +27.8% (n = 56). Each gate removed costs ROI; the opposition gate costs most (→ −1.7%).
 - **Against it, recorded now:** CLV is about 0 while ROI is up (the EXP-034 warning). The design came after 030/034/036 had been run on the same corpus, so this is a consistency check, not a clean test. NFL −14% on 39. Live ledger (Sep 10 – Nov 3): the BET fired twice. Unsized stacking (≥ 2 sharps, uncontested) went **−17.8% [−32.9, −2.5]** on 143 live plays, so "more sharps" alone is not conviction.
 - **Pre-registered forward test:** shadow-log every v6 BET, and v6 bands on every board play. At **100 BETs**, pass if follow ROI at the posted price ≥ the EXP-034 benchmark over the same dates **and** signal CLV ≥ 0, with the 0–55 bands below the 70+ bands on CLV. Fail → v6 stays an informational column. Volume is the open risk: about 25 BETs a month in research, about 1 a month live.
+
+## EXP-040 — Line moving away from the sharp is not a play (2026-12-06)
+
+- **Status:** proposed as a PR (`claude/linemove-veto`); live only when Santhosh merges and deploys.
+- **Change:** `check.LINEMOVE_VETO = True`. In the email alert, "away" rows are withheld (listed once as context, as contested sides are) instead of sent as plays; `ruleplay.py` skips a side whose largest sharp's row is "away". Picks are unchanged (already toward-only). Every emailed play gets a "skip if worse than now + 3¢" line (`MAX_CHASE`).
+- **Evidence:** EXP-030 live (10-14): away −16.7% [−30, −1] on 54 games vs toward +25.0% [+7, +43]. NFL 2026 weeks 1–12 (`results/live/nfl-backcheck-2026-12-06.md`, 1,001 positions / 160 games): away −19.8% [−31, −7] on 64 games, the only NFL cut whose interval excludes zero; toward/flat +9.3% [−1, +21]; email-eligible rows (conv ≥ 65, uncontested, toward/flat) +14.6% [−8, +41] on 53 games.
+- **Against it:** the NFL numbers are in-sample for these weeks. EXP-030's pre-registered CLV leg (away CLV < 0, toward CLV > +1) has not been read since 10-14; it should be before this is called adopted. Withholding rows that would have won is the cost; the veto is an exclusion rule, not a selection edge.
+- **Pre-registered:** over the next 150 withheld "away" rows (all leagues), flat ROI at the logged price below the emailed rows' ROI and signal CLV < 0. Fail → `LINEMOVE_VETO = False`.
+
+### Also from the 2026-12-06 NFL backcheck (no rule change)
+- **Wallet ROI does not persist within the season.** Wallets above +15% in weeks 1–7 went +0.3% [−24, +26] in weeks 8–12; wallets negative early went +14.8% [+0, +29]. Do not build follow lists from short-run ROI.
+- **Shadow R2 / R2s lose in NFL:** −16.1% [−27, −5] on 55 games and −27.3% [−48, −7] on 29. Candidates to stop logging.
+- **Wallet identity is split in the ledger** (see the wallet-key PR): one 21-character username appears under two keys because `scan.py` and `check.py` shorten names differently.
