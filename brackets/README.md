@@ -2,7 +2,9 @@
 
 Build a bracket for a playoff or tournament, and see what it is worth. Log in to
 save brackets and share them by link. Standard-library Python and plain
-JavaScript: nothing to install, no API keys.
+JavaScript, nothing to install. If the project's Odds API key is present
+(`production/oddskey.py`), sportsbook prices are blended in; without it the app runs
+on Polymarket alone.
 
     python3 brackets/server.py        # http://localhost:8787
     python3 -m unittest tests/test_brackets.py
@@ -26,14 +28,17 @@ pasting a draw.
 
 ## How a price is made
 
-1. **Futures to strengths.** Each team gets one strength, fitted so that the default
-   bracket gives it the title chance, and conference chance, that its futures price
-   implies (`engine.fit`). Futures also price the chance of missing the playoffs, so
-   that is divided out first: a team at 0.15% to win it all but 9% to get in is
-   about 1.7% once it is in.
+1. **Futures to strengths.** Title odds are Polymarket and the median sportsbook,
+   averaged after taking out each one's margin (`engine.fair`). Each team gets one
+   strength, fitted to the title odds, the conference winner odds and every
+   "reach this round" market at once (`engine.fit`). A market quoting under 60% of the
+   field is skipped. Futures also price the chance of missing the playoffs, so that is
+   divided out first: a team at 0.15% to win it all but 9% to get in is about 1.7%
+   once it is in.
 2. **Matchups.** The first of these that applies:
-   the final result; a line you set; the posted moneyline, if the game is inside the
-   tournament dates; otherwise the difference in strength plus home advantage.
+   the final result; a line you set; the posted moneyline (Polymarket and the median
+   sportsbook, including early lines on matchups that may not happen), if the game is
+   inside the tournament dates; otherwise the difference in strength plus home advantage.
    Series are worked out game by game from the current series score, and a moneyline
    in a series is turned into a series price.
 3. **The bracket.** The product of your picks' chances, as fair American odds. There
@@ -45,15 +50,24 @@ Home advantage is an assumption per sport (`home` in `tournaments.py`), not a fi
 
 ## Limits
 
-- Prices are Polymarket midpoints. Quotes more than 10 cents wide are ignored. If under
+- Polymarket prices are midpoints. Quotes more than 10 cents wide are ignored. If under
   60% of a field is quoted, prices fall back to last season's records and the page says
   so. MLB is in that state as of December 2026.
-- Title and conference markets don't always agree. The fit splits the difference, so a
+- Sportsbook calls spend Odds API credits: one per league every 12 hours for title odds,
+  and one an hour for moneylines while a tournament is on and the app is in use.
+- Title, conference and round markets don't always agree. The fit splits the difference, so a
   team can be a point or two off its title price.
 - Finals are treated as neutral, since the host isn't known ahead of time.
 - Tennis results aren't tracked match by match. Beaten players drop out when their
   futures go to zero.
 - `tournaments.py` holds the season years and dates. Update it once a year.
+
+## Shareable mockup
+
+`python3 brackets/mockup/build.py out.html` bakes the current CFP prices into one
+static, phone-first page for showing people. Prices are frozen at build time, and it
+has no accounts: a finished bracket has a short code that opens it on another phone.
+It carries only the blended odds, not the sportsbooks' own quotes.
 
 ## Putting it online
 

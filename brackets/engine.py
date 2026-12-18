@@ -260,42 +260,70 @@ class Pricer:
                 "reach": {t: [x.get(t, 0) for x in reach] for t in self.field if t}}
 
 
-def fit(layout, field, title, section=None, home=0.0, ml=None, results=None,
-        rounds=600, tol=0.004):
+def fair(q, total):
+    """Take the margin out of prices that should add up to `total`: the same
+    shift in log-odds for everyone, so longshots give up more than favourites."""
+    sure = {t: p for t, p in q.items() if p >= 0.995 or p <= 0}
+    rest = {t: logit(p) for t, p in q.items() if t not in sure}
+    need = total - sum(1 for p in sure.values() if p > 0)
+    if not rest or not 0 < need < len(rest):
+        return dict(q)
+    lo, hi = -10.0, 10.0
+    for _ in range(50):
+        mid = (lo + hi) / 2
+        if sum(expit(x + mid) for x in rest.values()) > need:
+            hi = mid
+        else:
+            lo = mid
+    return {t: (1.0 if sure[t] > 0 else 0.0) if t in sure else expit(rest[t] + lo) for t in q}
+
+
+def fit(layout, field, targets, home=0.0, ml=None, results=None, rounds=1500, tol=0.001):
     """Strengths that make `layout` reproduce the futures.
 
-    title / section: {team: probability}, normalised here over the field (and
-    within each section). A zero means eliminated and is left out of the fit.
-    Title and section pull together; each is trusted in proportion to how far
-    its price is from the one-tick floor. Returns (strengths, worst title miss).
+    targets: {round index: {team: P(wins that round)}}; the last round is the
+    title and is required, where a zero means eliminated. Every market pulls at
+    once, trusted in proportion to how far its price is from 0 or 1.
+    Returns (strengths, worst title miss, targets as fitted).
     """
-    live = [t for t in field if t and title.get(t, 0) > 0]
-    tot = sum(title[t] for t in live)
-    T = {t: max(title[t] / tot, 2e-4) for t in live}
-    C = {}
-    if section and len(layout.sections) == 2:
-        for name in layout.sections:
-            side = [t for i, t in enumerate(field) if t in T and layout.slots[i][0] == name
-                    and section.get(t)]
-            st = sum(section[t] for t in side)
-            C.update({t: max(section[t] / st, 5e-4) for t in side})
+    last = len(layout.rounds) - 1
+    live = [t for t in field if t and targets[last].get(t, 0) > 0]
+    side = {t: layout.slots[i][0] for i, t in enumerate(field) if t}
+    T = {}
+    for r, q in targets.items():
+        q = {t: q[t] for t in live if t in q}
+        if len(q) < 0.6 * len(live):
+            continue                        # too patchy to say anything
+        games = layout.n >> (r + 1)
+        if len(layout.sections) == 2 and r < last:
+            groups = [({t: p for t, p in q.items() if side[t] == s}, games / 2) for s in layout.sections]
+        else:
+            groups = [(q, games)]
+        T[r] = {}
+        for g, total in groups:
+            full = all(t in g for t in live if len(groups) == 1 or side[t] in {side[x] for x in g})
+            T[r].update(fair(g, total) if full else g)
     k = len(layout.rounds)
-    s = {t: logit(T[t]) / k for t in live}
+    s = {t: logit(max(T[last][t], 2e-4)) / k for t in live}
     low = min(s.values()) - 1
     s.update({t: low for t in field if t and t not in s})
-    miss = 0
-    for n in range(rounds):
+    # a first-round moneyline fixes that game, so strength can't answer for it
+    fixed = {t for pair in (ml or {}) for t in pair} if layout.rounds[0]["best_of"] == 1 else set()
+    fixed |= {t for i, t in enumerate(field) if t and layout.slots[i ^ 1] is None}
+    for _ in range(rounds):
         reach = Pricer(layout, field, s, home, ml, results).reach()
         step = 0.0
         for t in live:
-            wt = T[t] / (T[t] + 0.01)
-            g = wt * (logit(T[t]) - logit(reach[-1].get(t, 0)))
-            w = wt
-            if t in C:
-                wc = C[t] / (C[t] + 0.02)
-                g += wc * (logit(C[t]) - logit(reach[-2].get(t, 0)))
-                w += wc
-            # a price already settled by results can't be moved by strength
+            g = w = 0.0
+            for r, q in T.items():
+                if t not in q or (r == 0 and t in fixed) or not 0 < q[t] < 1:
+                    continue
+                want = max(q[t], 2e-4)
+                wr = want * (1 - want) / (want * (1 - want) + 0.01) * (2 if r == last else 1)
+                g += wr * (logit(want) - logit(reach[r].get(t, 0)))
+                w += wr
+            if not w:
+                continue
             d = max(-0.5, min(0.5, 0.35 * g / w / math.sqrt(k)))
             s[t] = max(-12.0, min(12.0, s[t] + d))
             step = max(step, abs(d))
@@ -305,8 +333,7 @@ def fit(layout, field, title, section=None, home=0.0, ml=None, results=None,
         if step < tol:
             break
     reach = Pricer(layout, field, s, home, ml, results).reach()
-    miss = max(abs(T[t] - reach[-1].get(t, 0)) for t in live)
-    return s, miss
+    return s, max(abs(T[last][t] - reach[last].get(t, 0)) for t in live), T
 
 
 def line_up(strength, title):

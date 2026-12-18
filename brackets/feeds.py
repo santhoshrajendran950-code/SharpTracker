@@ -10,6 +10,8 @@ import gzip
 import json
 import os
 import re
+import statistics
+import sys
 import threading
 import time
 import unicodedata
@@ -19,7 +21,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import engine as E
-from tournaments import BY_ID, EVENTS, LAYOUTS
+from tournaments import BY_ID, EVENTS, LAYOUTS, OUTRIGHT
 
 HOME = Path(os.environ.get("BRACKETS_HOME", Path.home() / ".bracket-app"))
 CACHE = HOME / "cache"
@@ -133,6 +135,80 @@ def futures(events, pattern):
     return {"title": e["title"].strip(), "slug": e["slug"], "volume": e.get("volume") or 0,
             "q": {m["groupItemTitle"]: quote(m) for m in e["markets"] if m.get("groupItemTitle")
                   and not re.match(r"(Other|Field|Team|Player|Person) ?[A-Z]{0,2}$", m["groupItemTitle"])}}
+
+
+def pooled(events, pattern):
+    """Quotes from every market matching `pattern` (one per conference, say)."""
+    q = {}
+    for e in events:
+        if re.search(pattern, e["title"].strip(), re.I):
+            q.update({m["groupItemTitle"]: quote(m) for m in e["markets"] if m.get("groupItemTitle")})
+    return q
+
+
+# ---- sportsbooks (optional) -----------------------------------------------
+def odds_api(path, hours):
+    """The Odds API with the project's own key, if there is one. Each call
+    spends a credit, so answers are kept on disk for `hours`."""
+    p = CACHE / ("odds-" + re.sub(r"\W+", "-", path) + ".json")
+    if p.exists() and time.time() - p.stat().st_mtime < hours * 3600:
+        return json.loads(p.read_text())
+    try:
+        sys.path.insert(0, str(Path(__file__).parent.parent / "production"))
+        from oddskey import get_key
+        key = get_key(required=False)
+        if not key:
+            return []
+        d = get(f"https://api.the-odds-api.com/v4/sports/{path}&oddsFormat=decimal&regions=us&apiKey={key}")
+    except Exception as x:
+        print(f"sportsbooks: {type(x).__name__}", flush=True)   # never the URL: it has the key
+        return json.loads(p.read_text()) if p.exists() else []
+    CACHE.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(d))
+    return d
+
+
+def book_titles(ev, find):
+    """Median margin-free title chance across sportsbooks -> ({team: p}, books)."""
+    seen, n = {}, 0
+    for e in odds_api(OUTRIGHT[ev["book"]] + "/odds/?markets=outrights", 12) if ev.get("book") else []:
+        for b in e.get("bookmakers", []):
+            q = {o["name"]: 1 / o["price"] for o in b["markets"][0]["outcomes"] if o["price"] > 1}
+            if len(q) < 8:
+                continue
+            n += 1
+            for name, p in E.fair(q, 1).items():
+                i = find(name)
+                if i:
+                    seen.setdefault(i, []).append(p)
+    return {i: statistics.median(v) for i, v in seen.items() if len(v) > n / 2}, n
+
+
+def book_moneylines(ev, find):
+    """{(a, b): (median margin-free P(a), home, start, books)} for games not yet started."""
+    out, now = {}, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    today = now[:10]
+    if not ev.get("book") or not ev["window"][0] <= today <= ev["window"][1]:
+        return out
+    for g in sorted(odds_api(ev["book"] + "/odds/?markets=h2h", 1), key=lambda g: g["commence_time"]):
+        a, b = find(g["home_team"]), find(g["away_team"])
+        k = tuple(sorted((a or "", b or "")))
+        if not a or not b or k in out or g["commence_time"] <= now or not in_window(g["commence_time"], ev["window"]):
+            continue
+        ps = []
+        for bk in g["bookmakers"]:
+            q = {find(o["name"]): 1 / o["price"] for o in bk["markets"][0]["outcomes"]}
+            if set(q) == set(k):
+                ps.append(E.fair(q, 1)[k[0]])
+        if ps:
+            out[k] = (statistics.median(ps), a, g["commence_time"], len(ps))
+    return out
+
+
+def blend(*pw):
+    """Average (probability, weight) pairs in log-odds."""
+    pw = [(p, w) for p, w in pw if p is not None and 0 < p < 1]
+    return E.expit(sum(E.logit(p) * w for p, w in pw) / sum(w for _, w in pw)) if pw else None
 
 
 def in_window(iso, window):
@@ -321,11 +397,26 @@ def build(ev):
         f = futures(events, pat)
         C.update(prices(f))
         src += [f] if f else []
+    market = dict(T)
+    tot = sum(T.values()) or 1
+    books, nbooks = book_titles(ev, find)
+    if books and sum(i in books for i in T if T[i] > 0) >= MIN_PRICED * sum(q > 0 for q in T.values()):
+        # zero on Polymarket means settled; the books just haven't removed the team
+        T = {i: (blend((q / tot, 1), (books.get(i), 1)) if q > 0 else 0) for i, q in T.items()}
+    else:
+        books, nbooks = {}, 0
+    adv = {r: prices({"q": pooled(events, pat)}) for r, pat in (ev.get("advance") or {}).items()}
     if not layout:          # only teams somebody quotes
         by_id = {i: by_id[i] for i in T}
 
     book = sum(T.values()) or 1
     ml = moneylines(events, ev, find) if ev["window"] else {}
+    for k, (p, home, start, n) in (book_moneylines(ev, find) if ev["window"] else {}).items():
+        x = ml.get(k)
+        if x and x["live"]:
+            continue                # in play: only the exchange is current
+        ml[k] = {"p": blend((p, 1), (x and x["p"], 1)), "home": home, "live": False, "start": start,
+                 "books": n, "slug": x and x["slug"]}
     res = results(ev, find) if ev["window"] else {}
 
     if layout:
@@ -342,15 +433,19 @@ def build(ev):
 
     on = [t for t in field if t]
     estimated = False
-    strength, miss, default = {}, 0, 0.0
+    strength, miss, default, used = {}, 0, 0.0, {}
     if on and sum(t in T for t in on) >= MIN_PRICED * len(on):
         def given_in(q, i):
             """Futures also price missing the playoffs. Divide that out, leaning
             on an average team when the chance of getting in is tiny."""
             return (q + 0.005 * 0.3 / len(on)) / (M[i] + 0.005) if i in M and q else q
         tt = {i: given_in(q, i) for i, q in T.items()}
-        cc = {i: given_in(q, i) for i, q in C.items()}
-        strength, miss = E.fit(layout, field, tt, cc, ev["home"], ml, res)
+        last = len(layout.rounds) - 1
+        targets = {r: {i: min(given_in(q, i), 1) for i, q in v.items()} for r, v in adv.items()}
+        if C:
+            targets[last - 1] = {i: given_in(q, i) for i, q in C.items()}
+        targets[last] = tt
+        strength, miss, used = E.fit(layout, field, targets, ev["home"], ml, res)
         place = E.line_up({i: strength[i] for i in on}, tt)
         for i in by_id:
             if i not in strength and tt.get(i):
@@ -371,7 +466,8 @@ def build(ev):
     return {"id": ev["id"], "name": ev["name"], "at": time.time(), "teams": by_id,
             "layout": layout, "size": size, "field": field, "strength": strength,
             "default": default, "home": ev["home"], "best_of": ev["best_of"],
-            "ml": ml, "results": res, "miss": miss, "estimated": estimated,
+            "ml": ml, "results": res, "miss": miss, "used": used, "books": nbooks,
+            "title_poly": {i: q / tot for i, q in market.items()}, "title_books": books, "estimated": estimated,
             "notes": notes, "field_note": field_note, "available": bool(on) or ev["id"] == "other",
             "sources": [{"title": f["title"], "volume": f["volume"],
                          "url": "https://polymarket.com/event/" + f["slug"]} for f in src]}

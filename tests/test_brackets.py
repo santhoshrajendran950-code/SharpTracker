@@ -125,11 +125,19 @@ class Fit(unittest.TestCase):
             scale = {"nba": .5, "nhl": .4, "mlb": .4}.get(name, 1)
             s = {t: v * scale for t, v in rand_strengths(f).items()}
             reach = E.Pricer(L, f, s, 0.2).reach()
-            got, miss = E.fit(L, f, reach[-1], reach[-2], home=0.2)
+            got, miss, _ = E.fit(L, f, dict(enumerate(reach)), home=0.2)
             self.assertLess(miss, 0.006, name)
             top = sorted(s, key=s.get)[-3:]
             for t in top[1:]:
                 self.assertAlmostEqual(got[t] - got[top[0]], s[t] - s[top[0]], delta=0.12, msg=name)
+
+
+    def test_fair_removes_margin(self):
+        q = {"a": .6, "b": .3, "c": .2, "d": .02}
+        out = E.fair(q, 1)
+        self.assertAlmostEqual(sum(out.values()), 1)
+        self.assertLess(out["d"] / q["d"], out["a"] / q["a"])     # longshots give up more
+        self.assertAlmostEqual(sum(E.fair({"bye": 1, "x": .6, "y": .5}, 2).values()), 2)
 
 
 class Feeds(unittest.TestCase):
