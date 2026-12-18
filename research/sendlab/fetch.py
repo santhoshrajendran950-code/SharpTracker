@@ -85,8 +85,8 @@ def main():
     save("events.json", ev)
     print("events have", sum(r["slug"] in ev for r in sig), "of", len(sig), "rows", flush=True)
 
-    # every play the sweep ever saw in any pool wallet's book (shadow-seen.json, since
-    # 2026-10-22), not only what qualified: the live, point-in-time test of wider rules
+    # every play the sweep saw in any pool wallet's book (shadow-seen.json), not only what qualified, from the
+    # start of the holdout (2026-11-04): the live, point-in-time test of wider rules
     first = {}
     for r in sig:
         k = (r["slug"], r["market"], r["side"])
@@ -94,7 +94,7 @@ def main():
     extra = {}
     for k, v in json.load(open(os.path.join(LIVE, "shadow-seen.json"))).items():
         _, slug, mkt, side = k.split("|", 3)
-        if v[:4] != "1970" and (slug, mkt, side) not in first:
+        if v[:10] >= "2026-11-04" and (slug, mkt, side) not in first:
             extra[(slug, mkt, side)] = min(extra.get((slug, mkt, side), 1 << 40), ts(v))
     need = sorted({k[0] for k in extra} - set(ev))
     print(len(need), "more events", flush=True)
@@ -102,15 +102,24 @@ def main():
         for s, e in ex.map(one, need):
             if e:
                 ev[s] = e
+    # soccer totals, spreads and props live in a sibling "<slug>-more-markets" event
+    have = {(s, m["q"]) for s, e in ev.items() for m in e["markets"]}
+    more = sorted({s for s, q, _ in [*first, *extra] if (s, q.strip()) not in have and s + "-more-markets" not in ev})
+    print(len(more), "sibling events to try", flush=True)
+    with ThreadPoolExecutor(6) as ex:
+        for s, e in ex.map(one, [m + "-more-markets" for m in more]):
+            ev[s] = e or {"closed": True, "start": None, "markets": []}
     save("events.json", ev)
     px, miss = load("prices.json"), 0
+    queued = set()
     todo = []
     for plays in (sorted(first.items(), key=lambda x: -x[1]), sorted(extra.items(), key=lambda x: -x[1])):
         for (slug, mkt, side), t0 in plays:
-            for m in (ev.get(slug) or {}).get("markets", []):
-                if m["q"] == mkt.strip() and side in m["o"] and len(m["t"]) == len(m["o"]):
+            for m in [m for x in (slug, slug + "-more-markets") for m in (ev.get(x) or {}).get("markets", [])]:
+                if m["q"] == mkt.strip() and side in m["o"] and len(m["t"]) == len(m["o"]) == 2:
                     k = m["k"] or ev[slug]["start"]
-                    if k and (tok := m["t"][m["o"].index(side)]) not in px:
+                    if k and (tok := m["t"][0]) not in px and tok not in queued:
+                        queued.add(tok)                  # two outcomes: the other side is 1 - p
                         todo.append((tok, min(t0, ts(k)) - 900, ts(k) + 600))
                     break
             else:
@@ -131,7 +140,7 @@ def main():
         for i, (tok, d) in enumerate(ex.map(price, todo)):
             if d is not None:
                 px[tok] = [[x["timestamp"], x["price"]] for x in d.get("data") or []]
-            if i % 1000 == 999:
+            if i % 500 == 499:
                 save("prices.json", px); print("prices", i + 1, "of", len(todo), flush=True)
     save("prices.json", px)
     print("done; empty", sum(not v for v in px.values()), "of", len(px))

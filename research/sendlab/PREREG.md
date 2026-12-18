@@ -45,3 +45,15 @@ Timing (live emails only): at send, +30 min, T-60, close; resting limit at the s
   lower bound above zero after a max-statistic (reality check) correction over all rules tested.
 - **Promising**: better than CUR on ROI in dev, val and live and on follower CLV in val and live; needs a forward test.
 - Otherwise **no evidence**. Rules with < 100 val plays or < 30 live plays cannot beat CUR, only be promising.
+
+## Addendum, written before its results: price shopping (lines/ archive)
+The corpus result so far says nobody on the T-60 board has a price edge, so this asks a
+different question: can we send plays because of the PRICE instead of the person?
+Data: hourly quotes from 11 books, MLB / NFL / NCAAF, Sep 20 to Dec 18. Fair price = median
+over the other books of each book's two-way price with the margin removed (5+ books, same line,
+same poll). The book being bet is left out of its own fair price.
+- P1: send any side where a bettable book pays 2%+ over fair. First poll it appears, once per (game, market, side).
+- P2: P1, and the quote is still there one poll later (guards against stale quotes), graded at that later quote.
+- P3: the emailed plays in these sports, at the best book price at the send against the Polymarket price.
+Graded on closing fair price (value vs close, last poll before kickoff) and on results where a result is known.
+Split Sep 20 to Nov 3 / Nov 4 to Dec 17. Pass: value vs close above zero with a 90% interval in both halves.
