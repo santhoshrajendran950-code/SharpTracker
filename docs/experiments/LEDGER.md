@@ -383,3 +383,14 @@ post-mortem (Cobalt Osprey) → EXP-032. Four picks unsettled, two stale.
 - **Change, not an experiment:** live NCAAB was invisible (`cbb` tag returns 0 events). Switched to `ncaa-basketball` and kept only games with a Power 4 side (`check.keep_event`, 68 schools). Same gate and thresholds as other leagues. Details: `docs/alert-rules.md`, last section.
 - **Open:** EXP-037 (NCAAB gate validation) is still blocked on the research v2 migration; until it runs, NCAAB alerts are unvalidated.
 
+## EXP-042: What should populate the emails: send history, selection, sizing, price (Santhosh, 2026-12-18)
+- **Status:** done, nothing installed. Writeup: `docs/reviews/2026-12-18-send-backtest.md`. Pre-registration and code: `research/sendlab/`.
+- **Ask:** evaluate historical sends; optimal unit sizing; a pool wider than 1,100; less weight on dollars, more on sharp behaviour and credible long-term ROI.
+- **Sends:** 1,080 graded plays at the price after the email + 1.5 pts: 551-529, -3.8% [-9.3, +1.7]. Holdout Nov 4 to Dec 17: -0.1% [-8.8, +9.1] on 470, follower CLV +0.02.
+- **Selection (dev / val / live ROI, CUR +1.2 / -6.0 / -0.1):** ignore size +0.4 / -7.0 / +5.1; credible ROI -1.4 / -3.6 / -8.9; credible CLV -0.7 / +0.5 / -5.9; both +1.4 / 0.0 / -16.2; skill vote -3.6 / -1.3 / -6.2. **0 of 15 beat CUR or were promising**; best pooled adjusted p 0.70. ROI skill does not persist (rank corr 0.04, 139 wallets); CLV does (0.65) but followers do not get it.
+- **Wider pool:** credible wallets outside the top 1,100 -1.1 dev, +9.6 [-0.7, +20.4] val (273). Untestable live; needs those wallets logged.
+- **Sizing:** nothing reliably beats flat. Sizing up on stake vs own median was worse on the emails, -6.0 pts vs flat [-11.4, -0.7].
+- **Timing:** send, +30 min, T-60 and close all within 0.5 pts.
+- **Price shopping (exploratory lead):** bettable book >= 2% over leave-one-out fair, excluding one thin exchange: +0.87% [+0.45, +1.29] vs close to Nov 3 (182), +0.73% [+0.24, +1.23] from Nov 4 (61). Devig method and the exclusion were chosen after the first look.
+- **Proposed forward test (needs Santhosh's word):** shadow-log price plays; at 300, pass if value vs close has a 90% interval above zero at fillable prices.
+- **Found, not fixed:** live closing prices null since about 2026-12-10 (CLOB price history retired).

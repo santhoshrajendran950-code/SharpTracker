@@ -110,7 +110,7 @@ def main():
         for s, e in ex.map(one, [m + "-more-markets" for m in more]):
             ev[s] = e or {"closed": True, "start": None, "markets": []}
     save("events.json", ev)
-    px, miss = load("prices.json"), 0
+    px, miss = {k: v for k, v in load("prices.json").items() if v}, 0
     queued = set()
     todo = []
     for plays in (sorted(first.items(), key=lambda x: -x[1]), sorted(extra.items(), key=lambda x: -x[1])):
@@ -135,7 +135,9 @@ def main():
             w = max(0, nxt[0] - time.time()); nxt[0] = max(nxt[0], time.time()) + 1 / RATE
         time.sleep(w)
         a = max(a, b - 10 * 86400)
-        return tok, get(f"https://data-api.polymarket.com/v2/prices-history?token_id={tok}&start={a}&end={b}&bucket_seconds=300")
+        # 5-minute bars are kept about 60 days, 30-minute about 90
+        bar = 300 if time.time() - b < 58 * 86400 else 1800 if time.time() - b < 88 * 86400 else 3600
+        return tok, get(f"https://data-api.polymarket.com/v2/prices-history?token_id={tok}&start={a}&end={b}&bucket_seconds={bar}")
     with ThreadPoolExecutor(6) as ex:
         for i, (tok, d) in enumerate(ex.map(price, todo)):
             if d is not None:

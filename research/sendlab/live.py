@@ -32,13 +32,23 @@ class Book:
         return dict(ko=m["k"], won=won, t=t, p=p, flip=i == 1)
 
 
-def after(b, t):           # first bar stamped at or after t: what a reader acting on the email got
-    i = bisect.bisect_left(b["t"], t)
-    return val(b, i) if i < len(b["t"]) and b["t"][i] - t < 3600 else np.nan
+def step(b):               # bar length; older games only have 30- or 60-minute bars
+    return min((y - x for x, y in zip(b["t"], b["t"][1:])), default=300)
+
+
+def after(b, t):
+    """First bar from t on that finished before the start: what a reader acting on the email got.
+    With coarse bars there may be none, then the last bar finished before the start, if it is recent.
+    (Never a bar that runs past the start: those hold in-play prices, or the result.)"""
+    i, d = bisect.bisect_left(b["t"], t), step(b)
+    if i < len(b["t"]) and b["t"][i] - t < 3600 and b["t"][i] + d <= b["ko"]:
+        return val(b, i)
+    i = bisect.bisect_right(b["t"], b["ko"] - d) - 1
+    return val(b, i) if i >= 0 and t - b["t"][i] < 2 * d + 300 else np.nan
 
 
 def before(b, t):          # last bar finished by t
-    i = bisect.bisect_right(b["t"], t - 300) - 1
+    i = bisect.bisect_right(b["t"], t - step(b)) - 1
     return val(b, i) if i >= 0 else np.nan
 
 
@@ -54,7 +64,7 @@ def grade(D, bk, tcol):
         if not b or b["won"] is None:
             out.append((np.nan,) * 7); continue
         t = b["ko"] - 3600 if np.isnan(t) else t
-        lows = [val(b, i) for i in range(len(b["t"])) if t <= b["t"][i] < b["ko"] - 300]
+        d = step(b); lows = [val(b, i) for i in range(len(b["t"])) if t <= b["t"][i] <= b["ko"] - d]
         out.append((b["ko"], float(b["won"]), after(b, t) if t < b["ko"] else np.nan, before(b, b["ko"] - 3600),
                     before(b, b["ko"]), after(b, t + 1800) if t + 1800 < b["ko"] else np.nan, min(lows) if lows else np.nan))
     X = pd.DataFrame(out, columns="kickoff_ts won now t60 close now30 low".split(), index=D.index)
