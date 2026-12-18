@@ -19,6 +19,17 @@ Pipeline, per window (e.g. `windows/2025-10/`):
                        frozen v4, size with the frozen s5
   6. hist_report.py    the same tables as bt_strategies.py
 
+Measuring against the live rule (2026-12-18). `lib/check.py` is a frozen
+2026-09-23 copy and is NOT the rule that publishes: it has no thin/cold gate,
+hedges per game, sides per exact market. `lib/live_rules.py` imports the live
+check.py / picks.py / units.py / linemove.py (NL_LIVE, else ~/.nightly-line,
+else ../production) and replays the board, the Sharp Alert email set and the
+X-pick gate on these rows. `python3 live_rule.py` prints that reference line
+for the whole corpus; new experiments report against it, graded at the T-60
+follower price. Old scripts (xrule.py, knobs.py, rules_v5.py, cohorts.py) are
+left as they were so their published numbers still reproduce. thin/cold needs
+each window's 30-day prior: `hist_prior.py <window> --backfill-m30 --gate-only`.
+
 Every stage is resumable (checkpoints in the window dir) and rate-limited to
 concurrency 2 — the data-api throttles hard and a failed call is counted,
 never swallowed.
