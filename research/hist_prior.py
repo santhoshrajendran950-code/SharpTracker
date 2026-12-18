@@ -19,7 +19,16 @@ leaderboard's mark-to-market figure; it is the closest honest analogue. Only
 wallets that traded >= MIN_USD in the window are looked up (wallets.json), and
 activity is pulled in 3-day chunks because /activity's offset caps at 5000.
 
-Writes windows/<ym>/prior.json: wallet -> {pnl, vol, hold, n_trades, days_active}
+Writes windows/<ym>/prior.json: wallet -> {pnl, vol, hold, n_trades, days_active,
+m30: {pnl, vol, hold}}. `m30` is the same sums over only the LAST 30 days before
+the window start: the live thin/cold gate (check.annotate_record) reads month
+P/L and volume, so lib/live_rules.py needs it to apply that gate.
+
+    python3 hist_prior.py 2025-10 --backfill-m30 [--gate-only]
+
+adds `m30` to a prior.json written before it existed, fetching only those 30
+days (10 calls a wallet, not 30). --gate-only limits it to wallets whose 90-day
+prior already clears the live hold and P/L bars, the only ones it can change.
 Resumable; concurrency 2.
 """
 import json, os, sys, time
@@ -32,6 +41,7 @@ import btlib as B
 
 ACT = "https://data-api.polymarket.com/activity?user={w}&start={a}&end={b}&limit=500&offset={off}"
 CHUNK_DAYS = 3
+M30_DAYS = 30
 
 
 def activity(w, a, b):
@@ -89,6 +99,40 @@ def summarise(rows):
             "n_settled": len(settled), "n_won": len(won)}
 
 
+def last30(rows, b_ts):
+    s = summarise([r for r in rows if int(r.get("timestamp") or 0) >= b_ts - M30_DAYS * 86400])
+    return {"pnl": s["pnl"], "vol": s["vol"], "hold": s["hold"]}
+
+
+def backfill_m30(d, prior, ppath, a_ts, b_ts, gate_only):
+    todo = [w for w, x in prior.items() if "m30" not in x and not x.get("partial")
+            and (not gate_only or (x["hold"] >= 1.5 and x["pnl"] >= 250_000))]
+    print(f"backfill m30: {len(todo)} wallets · ~{M30_DAYS // CHUNK_DAYS} calls each", flush=True)
+    m_ts = b_ts - M30_DAYS * 86400
+
+    def one(w):
+        rows, failed = activity(w, m_ts, b_ts)
+        return w, last30(rows, b_ts), failed
+    n = 0
+    for w, m, failed in B.pmap(one, todo, concurrency=2, label="wallets", every=25):
+        if failed:
+            prior[w]["m30_partial"] = True     # counted, never written as a real month
+        else:
+            prior[w]["m30"] = m
+        n += 1
+        if n % 50 == 0:
+            tmp = ppath + ".tmp"
+            json.dump(prior, open(tmp, "w"))
+            os.replace(tmp, ppath)
+    tmp = ppath + ".tmp"
+    json.dump(prior, open(tmp, "w"))
+    os.replace(tmp, ppath)
+    print(f"m30 now on {sum(1 for x in prior.values() if 'm30' in x)} of {len(prior)} priors · "
+          f"{sum(1 for x in prior.values() if x.get('m30_partial'))} partial · "
+          f"{B.STATS['ok']} ok / {B.STATS['fail']} failed", flush=True)
+    return 0
+
+
 def main():
     a = sys.argv[1:]
     ym = a[0]
@@ -101,6 +145,8 @@ def main():
     a_ts, b_ts = int((start - timedelta(days=days)).timestamp()), int(start.timestamp())
     ppath = os.path.join(d, "prior.json")
     prior = json.load(open(ppath)) if os.path.exists(ppath) else {}
+    if "--backfill-m30" in a:
+        return backfill_m30(d, prior, ppath, a_ts, b_ts, "--gate-only" in a)
     todo = [w for w, x in wallets.items() if x["usd"] >= min_usd and w not in prior]
     print(f"{ym}: {len(todo)} wallets traded >= ${min_usd:,.0f} in the window and need a prior "
           f"({len(prior)} done) · prior = {days}d before {slate['start']} · ~{days // CHUNK_DAYS} calls each", flush=True)
@@ -110,6 +156,7 @@ def main():
     def one(w):
         rows, failed = activity(w, a_ts, b_ts)
         s = summarise(rows)
+        s["m30"] = last30(rows, b_ts)
         s["partial"] = failed
         return w, s
     for w, s in B.pmap(one, todo, concurrency=2, label="wallets", every=25):
