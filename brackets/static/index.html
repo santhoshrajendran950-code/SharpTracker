@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brackets</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">Brackets</a>
+  <label class="pick-event"><span class="sr">Tournament</span><select id="event"></select></label>
+  <nav>
+    <button id="mine" class="quiet" hidden>My brackets</button>
+    <button id="auth" class="quiet">Log in</button>
+  </nav>
+</header>
+
+<section class="tools" aria-label="Bracket tools">
+  <input id="name" maxlength="60" aria-label="Bracket name" placeholder="Name your bracket">
+  <button id="save" class="solid">Save</button>
+  <button id="share" hidden>Share</button>
+  <span class="gap"></span>
+  <button id="fav">Fill with favorites</button>
+  <button id="sim">Simulate the rest</button>
+  <button id="clear">Clear picks</button>
+  <button id="field">Edit field</button>
+  <label class="odds"><span class="sr">Show prices as</span>
+    <select id="fmt"><option value="us">American odds</option><option value="pct">Percent</option></select></label>
+</section>
+<p id="notes" class="notes" role="status"></p>
+
+<main id="board" tabindex="0" aria-label="Bracket"></main>
+
+<aside id="slip" aria-label="Bracket price" aria-live="polite"></aside>
+
+<dialog id="dlg"></dialog>
+<div id="toast" role="status"></div>
+<datalist id="teams"></datalist>
+<noscript>Turn on JavaScript to build a bracket.</noscript>
+<script src="/app.js"></script>
+</body>
+</html>
