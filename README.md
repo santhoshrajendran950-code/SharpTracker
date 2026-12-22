@@ -1,0 +1,1 @@
+Heartbeat for the weekly sharp rescan (production/run-rescan.sh). Status only, no wallet data.
