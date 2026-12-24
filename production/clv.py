@@ -15,6 +15,8 @@ edge, positive CLV shows up long before the win column does.
 Usage:  python3 clv.py [--verbose]
 """
 import json, subprocess, sys
+
+import dataapi
 from collections import defaultdict
 from datetime import datetime, timezone
 
@@ -23,6 +25,8 @@ HIST = "https://clob.polymarket.com/prices-history?market={t}&interval=max&fidel
 
 
 def get(url):
+    if dataapi.is_v1(url):          # CLOB price history retired ~2026-12-10; see dataapi.py
+        return dataapi.fetch(url, get)
     p = subprocess.run(["curl", "-s", "--max-time", "30", url],
                        capture_output=True, text=True)
     try:
