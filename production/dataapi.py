@@ -48,9 +48,16 @@ SORT_POS = {"CURRENT": "CURRENT_VALUE", "TOKENS": "TOKENS", "PRICE": "PRICE",
 SORT_LB = {"PNL": "PNL", "VOL": "VOLUME", "VOLUME": "VOLUME"}
 
 
+CLOB = "clob.polymarket.com"
+
+
+def _is_clob_hist(u):
+    return u.netloc == CLOB and u.path.rstrip("/") == "/prices-history"
+
+
 def is_v1(url):
     u = urlsplit(url)
-    return u.netloc == HOST and bool(_V1.match(u.path))
+    return (u.netloc == HOST and bool(_V1.match(u.path))) or _is_clob_hist(u)
 
 
 def _camel(k):
@@ -186,8 +193,67 @@ ROUTES = {"v1/leaderboard": _leaderboard, "positions": _positions,
           "activity": _activity, "holders": _holders}
 
 
+# ---- CLOB prices-history ------------------------------------------------------
+# clob.polymarket.com/prices-history retired about 2026-12-10: it now answers
+# {"error": "CLOB price history has been retired", "migration": v2 below}, so
+# every closing price since then came back None. v2 differs in ways that
+# matter for a close:
+#   params    market->token_id, startTs/endTs->start/end (end EXCLUSIVE),
+#             fidelity (minutes)->bucket_seconds
+#   rows      {"timestamp","price","resolution_seconds"} under "data", paged
+#   expiry    1-min data lasts ~7 days, 5-min ~60, 30-min ~90; an explicit
+#             bucket over an expired range is an EMPTY page, not a fallback
+#   SETTLEMENT a resolved market's series ends with the payout (0 or 1) at
+#             resolution_seconds 0, clamped to the window's end. A window that
+#             ends at kickoff would hand back the RESULT as the close. Dropped.
+# Returns v1's {"history": [{"t", "p"}]} so callers keep reading h[-1]["p"].
+HIST_PAGES = 20
+
+
+def _hist_page(raw, params):
+    out, cur = [], None
+    for _ in range(HIST_PAGES):
+        js = raw(f"{BASE}/prices-history?" + urlencode({**params, **({"cursor": cur} if cur else {})}))
+        d = _data(js)
+        if d is None:
+            return None
+        out += d
+        cur = ((js.get("pagination") or {}) if isinstance(js, dict) else {}).get("next_cursor")
+        if not cur:
+            break
+    return out
+
+
+def _clob_hist(q, raw):
+    tok = q.get("market") or q.get("token_id")
+    if not tok:
+        return None
+    base = {"token_id": tok}
+    if q.get("startTs"):
+        base["start"] = int(q["startTs"])
+        if q.get("endTs"):
+            base["end"] = int(q["endTs"]) + 1          # v1 end was inclusive
+    elif q.get("interval"):
+        base["interval"] = q["interval"]
+    if "end" in base and base["end"] - base["start"] > 15 * 86400:
+        base["start"] = base["end"] - 15 * 86400       # v2 caps explicit windows at 15 days
+    fid = int(q.get("fidelity") or 0)
+    tries = [dict(base, bucket_seconds=fid * 60), base] if fid else [base]
+    rows = None
+    for params in tries:
+        rows = _hist_page(raw, params)
+        if rows is None:
+            return None
+        rows = [r for r in rows if r.get("resolution_seconds") and r.get("price") is not None]
+        if rows:
+            break                                       # empty = grain expired: let the server pick
+    return {"history": [{"t": int(r["timestamp"]), "p": float(r["price"])} for r in rows]}
+
+
 def fetch(url, raw):
     """v1 URL -> v1-shaped result (list, or None on failure) via v2."""
     u = urlsplit(url)
     q = dict(parse_qsl(u.query))
+    if _is_clob_hist(u):
+        return _clob_hist(q, raw)
     return ROUTES[_V1.match(u.path).group(1)](q, raw)

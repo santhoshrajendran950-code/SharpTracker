@@ -20,6 +20,8 @@ import sys
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 
+import dataapi
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SIGNALS = os.path.join(HERE, "signals.jsonl")
 BETS = os.path.join(HERE, "bets.jsonl")
@@ -36,6 +38,8 @@ V2_FROM = "2026-09-14T20:00"
 
 
 def get(url):
+    if dataapi.is_v1(url):          # CLOB price history retired ~2026-12-10; see dataapi.py
+        return dataapi.fetch(url, get)
     p = subprocess.run(["curl", "-s", "--max-time", "30", url],
                        capture_output=True, text=True)
     try:
