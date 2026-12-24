@@ -47,3 +47,7 @@ and a hierarchy that shrinks each fine segment toward its parent.
 - **Followable**: follower CLV after 1.5 pt cost > 0 in val and holdout with 90% interval above zero,
   and result ROI not below zero beyond its interval. Below 200 val or 100 holdout plays: promising at most.
 - Number of configurations tried is reported next to every result.
+
+## Addendum, 2026-12-23, after the holdout
+A command-line parsing bug in follow.py (a single rule name was read as a period) printed all
+24 follow rules on the holdout, not only the two carried. Fixed. No rule beat the fee there.

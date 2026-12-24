@@ -63,8 +63,8 @@ def rule_mask(name):
     return m
 
 
-RULES = sys.argv[-1].split(",") if "," in sys.argv[-1] else [f"{lv}:{q}:{h}" for lv in ("all", "league") for q in ("q90", "q97") for h in ("any", "notcold", "hot")]
-PERIODS = [p for p in PERIODS if "," not in p]
+RULES = sys.argv[-1].split(",") if ":" in sys.argv[-1] else [f"{lv}:{q}:{h}" for lv in ("all", "league") for q in ("q90", "q97") for h in ("any", "notcold", "hot")]
+PERIODS = [p for p in PERIODS if ":" not in p]
 out = []
 for r in RULES:
     m = rule_mask(r) & np.isin(B.period.values, PERIODS)
