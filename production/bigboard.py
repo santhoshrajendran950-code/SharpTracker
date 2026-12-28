@@ -308,8 +308,15 @@ def main():
         print(f"(wallethist unavailable: {_e})", file=sys.stderr)
     for h in hits:
         h["conv"] = chk.conviction(h)
-    chk.mark_consensus(hits)
-    chk.mark_xgate(hits)        # EXP-034; needs wallethist.annotate above it
+    indep = None
+    try:
+        import independence as _IND
+        indep = _IND.prepare_hits(hits, dry_run="--independence-dry-run" in argv)
+    except Exception as _e:
+        print(f"(independence filter skipped: {_e})", file=sys.stderr)
+        indep = None
+    chk.mark_consensus(hits, indep=indep)
+    chk.mark_xgate(hits, indep=indep)        # EXP-034; needs wallethist.annotate above it
     if chk.LINEMOVE:
         import linemove
         for h in hits:

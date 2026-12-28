@@ -243,8 +243,14 @@ def sweep(now, horizon):
             hits.append(h)
     quality = [h for h in hits if not h["decided"] and h["hold"] >= macro.MIN_HOLD
                and h["pnl"] >= macro.MIN_PNL[CAT] and h["stake"] >= 1_000]
+    indep = None
+    try:
+        import independence as _IND
+        indep = _IND.prepare_hits(quality, dry_run="--independence-dry-run" in sys.argv)
+    except Exception:
+        indep = None
     return {"markets": markets, "evinfo": evinfo, "pool": pool, "bad": bad,
-            "hits": hits, "quality": quality, "n_hedge": n_hedge}
+            "hits": hits, "quality": quality, "n_hedge": n_hedge, "indep": indep}
 
 
 def recent_buys(h, since_ts):
@@ -264,12 +270,13 @@ def key(h):
     return f"{h['wallet']}|{h['cond']}|{h['side']}"
 
 
-def consensus(quality, event):
+def consensus(quality, event, indep=None):
     by = defaultdict(lambda: [0.0, set()])
     for h in quality:
         if h["event"] == event:
             by[(h["view_label"], h["view_yes"])][0] += h["stake"]
-            by[(h["view_label"], h["view_yes"])][1].add(h["wallet"])
+            vote = indep.representative(h["wallet"]) if indep else h["wallet"]
+            by[(h["view_label"], h["view_yes"])][1].add(vote)
     return sorted(((lab, yes, usd, len(ws)) for (lab, yes), (usd, ws) in by.items()), key=lambda r: -r[2])
 
 
@@ -350,8 +357,15 @@ def run_alert(now, horizon):
             added = sum(h["add"] for h in hs)
             out.append(f"== {ev['title']}  ·  resolves {ev['end']:%a %b %-d} "
                        f"({max(ev['days'], 0):.0f}d)  ·  Polymarket depth {m0(ev['liq'])}")
+            n_spec = len(hs)
+            if res.get("indep"):
+                n_ind = res["indep"].independent_count([h["wallet"] for h in hs])
+                spec = (f"{n_ind} independent specialist(s)"
+                        if n_ind != n_spec else f"{n_spec} specialist(s)")
+            else:
+                spec = f"{n_spec} specialist(s)"
             out.append(f"   +{m0(added)} on {fmt_view(lead['view_label'], lead['view_yes'])} "
-                       f"from {len(hs)} specialist(s)")
+                       f"from {spec}")
             out.append(f"   Polymarket now {lead['view_px']:.2f} ({am(lead['view_px'])})  — reference only")
             kl = kalshi_line(ev, lead["view_label"], lead["view_yes"])
             if kl:
@@ -361,7 +375,7 @@ def run_alert(now, horizon):
                 out.append(f"     {'NEW ' if h['is_new'] else 'ADD '} +{m0(h['add'])}{paid}  "
                            f"{h['user']} #{h['rank']} · {h['hold']:.1f}% hold · {m0(h['pnl'])} lifetime · "
                            f"now holds {m0(h['stake'])} on {h['play'][:30]}")
-            cons = consensus(res["quality"], lead["event"])
+            cons = consensus(res["quality"], lead["event"], res.get("indep"))
             if cons:
                 out.append("   All specialist money on this release: " + " | ".join(
                     f"{fmt_view(l, y)} {m0(u)} ({n})" for l, y, u, n in cons[:4]))
@@ -374,6 +388,8 @@ def run_alert(now, horizon):
                     "cond": lead["cond"], "asset": lead["asset"], "side": lead["side"],
                     "poly_px": lead["now"], "view_px": lead["view_px"], "added": added,
                     "n_wallets": len(hs), "wallets": [h["wallet"] for h in hs],
+                    "n_independent": (res["indep"].independent_count([h["wallet"] for h in hs])
+                                      if res.get("indep") else len(hs)),
                     "resolves": ev["end"].isoformat(), "kalshi": kl,
                 }) + "\n")
         out.append("Informational only — what anonymous traders hold. Not advice.")
@@ -420,7 +436,12 @@ def run_board(now, horizon):
             usd = sum(h["stake"] for h in vs)
             chg = sum(h["stake"] - prev_pos.get(key(h), 0.0) for h in vs) if prev_pos else 0
             label = fmt_view(lead["view_label"], lead["view_yes"])
-            print(f"   {label[:30]:30} {m0(usd):>7} · {len(vs):>2} specialist(s) · "
+            n_spec = len(vs)
+            n_ind = (res["indep"].independent_count([h["wallet"] for h in vs])
+                     if res.get("indep") else n_spec)
+            spec = (f"{n_ind:>2} independent" if n_ind != n_spec
+                    else f"{n_spec:>2} specialist(s)")
+            print(f"   {label[:30]:30} {m0(usd):>7} · {spec} · "
                   f"PM {lead['view_px']:.2f} ({am(lead['view_px'])})"
                   + (f" · {'+' if chg >= 0 else ''}{m0(chg)} since last look" if prev_pos and abs(chg) >= 1000 else ""))
             print(f"   {'':30} top: {lead['user']} #{lead['rank']} {lead['hold']:.1f}% hold, "

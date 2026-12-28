@@ -47,7 +47,7 @@ underway is dropped. Prints only positions clearing `passes()` (hold ≥ 1.5%,
 P/L ≥ $250K, stake ≥ $2.5K) — see [`alert-rules.md`](alert-rules.md) §2.
 Flags: `--live`, `--hours N`, `--strict` (score ≥ 60 only), `--alert N`
 (the email path; writes its own snapshot so manual runs never suppress an
-alert), `--pool N`, `--min-hold X`.
+alert), `--pool N`, `--min-hold X`, `--independence-dry-run`.
 
 ## "macro board" — `macro.py`
 
@@ -56,7 +56,7 @@ trader's record never vouches for a Fed bet). Freshness is dollars actually
 bought in the last 7 days from `/activity`, not entry ≈ current. Hedges
 (opposite sides, or YES on 2+ outcomes of a neg-risk event) are excluded
 unless one leg is ≥ 75% of the stake. Plays are grouped by view. A full run is
-~110 s over ~1,340 wallets; `econ` alone ~22 s. Flags: `--all`, `--days N`.
+~110 s over ~1,340 wallets; `econ` alone ~22 s. Flags: `--all`, `--days N`, `--independence-dry-run`.
 Not graded; reference only.
 
 ## "how are we doing" — `scorecard.py`

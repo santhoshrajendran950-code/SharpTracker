@@ -9,6 +9,7 @@ redacted to placeholders.
 | File | Purpose |
 |---|---|
 | `check.py` | The scanner: wallet pool, position sweep, stack/hedge/two-sided detection, `mark_consensus`, **conviction v4** (v2 kept as `conviction_v2`), the `passes` gate, `--alert` mode for the email. |
+| `independence.py` | Copycat and linked-wallet filter: behavioral follow detection from trade history, optional owner-cluster CSV, dry-run report. Collapses linked wallets to one consensus vote when a store is present. See `docs/independence.md`. |
 | `units.py` | Unit sizing **s5** (score bands ½/1/2/3/4u, NFL/trusted/totals/stale adjustments). `TIERS`/`USE_FORM` switches let backtests replay s1–s4. `public_size()` is the one rule every public surface uses. |
 | `picks.py` | The public record: `qualifies()` (gate 70, −122..−180 window, no period markets), `scan()`, price lookup, `locked_units`, `caption`, `record` (`--record` prints the running ledger ROI), settlement report. |
 | `form.py` | Per-trader judgment: `trusted.json` bumps, ledger hot/cold cuts (20+ games), and `price_window()` — the per-trader price overrides. |

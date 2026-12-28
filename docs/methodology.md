@@ -10,6 +10,9 @@ career hold and P/L, the stake, the entry price, the current price, and
 whether the wallet's other legs on the same game agree (`stack`), disagree
 (`hedged`) or straddle the market (`two_sided` — a bookmaker's book, excluded).
 `mark_consensus` counts distinct qualifying wallets leaning the same way.
+When an independence store is present, copycat and same-owner wallets
+collapse to one vote (`docs/independence.md`); with no store the count is
+unchanged.
 
 A row **qualifies** (`check.passes`) if hold ≥ 1.5%, lifetime P/L ≥ $250K,
 stake ≥ $2.5K, not decided, not two-sided, entry in range, and score ≥ gate.
