@@ -459,6 +459,12 @@ def main():
         h["tier"] = tier(h)
     passes = lambda h: gate(h) and h["conv"] >= MIN_SCORE
     good = sorted([h for h in cands if passes(h)], key=lambda h: -h["conv"])
+    indep = None
+    try:
+        import independence as _IND
+        indep = _IND.prepare_hits(good, dry_run="--independence-dry-run" in argv)
+    except Exception:
+        indep = None
 
     # diff vs last run
     key = lambda h: f"{h['wallet']}|{h['cond']}|{h['side']}"
@@ -516,10 +522,17 @@ def main():
             total = sum(h["stake"] for h in hs)
             new7 = sum(h.get("new7", 0) for h in hs)
             opp = [o for o in good if o["event"] == lead["event"] and opposes(lead, o)]
-            against, n_against = sum(o["stake"] for o in opp), len({o["wallet"] for o in opp})
+            against = sum(o["stake"] for o in opp)
+            opp_wallets = {o["wallet"] for o in opp}
+            n_against = (indep.independent_count(opp_wallets) if indep
+                         else len(opp_wallets))
             px = lead["view_px"]
             marks = [h["delta"] for h in hs if h["delta"]]
-            print(f"[{lead['conv']:3.0f}] {m0(total):>7} · {len(hs)} specialist{'s' if len(hs) > 1 else ' '} "
+            n_spec = len(hs)
+            n_ind = indep.independent_count([h["wallet"] for h in hs]) if indep else n_spec
+            spec = (f"{n_ind} independent" if n_ind != n_spec
+                    else f"{n_spec} specialist{'s' if n_spec > 1 else ' '}")
+            print(f"[{lead['conv']:3.0f}] {m0(total):>7} · {spec} "
                   f"on {lead['view_label'][:36]:36} now {px:.2f} ({am(px)}) · resolves {max(lead['days'], 0):.0f}d"
                   + (f"  <<{len(marks)} new/added" if marks else ""))
             print(f"      {lead['title'][:74]}")

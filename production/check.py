@@ -443,7 +443,15 @@ def _lean(h):
     return per + "side", side
 
 
-def mark_consensus(hits):
+def _vote(h, indep=None):
+    """Wallet id used for a consensus vote. Linked / copycat wallets share one."""
+    w = h.get("wallet")
+    if indep is None:
+        return w
+    return indep.representative(w)
+
+
+def mark_consensus(hits, indep=None):
     """Stamp every row with `consensus` (distinct qualifying wallets leaning the
     same way in that game, itself included) and `opposed` (distinct qualifying
     wallets leaning the other way).
@@ -458,19 +466,31 @@ def mark_consensus(hits):
     Only wallets that clear the normal gate count. A hedger's two-sided book is
     already excluded by passes(), so one wallet cannot be its own consensus.
     Must run AFTER conviction is set, because passes() reads it.
+
+    When `indep` is an independence.IndependenceModel, copycat and same-owner
+    wallets collapse to one vote. `consensus_raw` keeps the distinct-wallet
+    count so a dry run can show what the filter changed. With no model the
+    counts are the historical distinct-wallet counts.
     """
+    lean_raw = defaultdict(lambda: defaultdict(set))
     lean = defaultdict(lambda: defaultdict(set))
     for h in hits:
         if "conv" in h and passes(h, min_score=0):
             grp, tok = _lean(h)
-            lean[(h["slug"], grp)][tok].add(h["wallet"])
+            lean_raw[(h["slug"], grp)][tok].add(h["wallet"])
+            lean[(h["slug"], grp)][tok].add(_vote(h, indep))
     for h in hits:
         grp, tok = _lean(h)
+        raw_sides = lean_raw.get((h["slug"], grp), {})
+        raw_mine = raw_sides.get(tok, set())
+        h["consensus_raw"] = max(len(raw_mine), 1)
         sides = lean.get((h["slug"], grp), {})
         mine = sides.get(tok, set())
         h["consensus"] = max(len(mine), 1)
         h["opposed"] = len(set().union(*[w for t, w in sides.items() if t != tok]) - mine) \
             if len(sides) > 1 else 0
+        h["opposed_raw"] = len(set().union(*[w for t, w in raw_sides.items() if t != tok]) - raw_mine) \
+            if len(raw_sides) > 1 else 0
     return hits
 
 XGATE   = True    # EXP-034 (Santhosh, 2026-10-21): the X-send gate below.
@@ -479,7 +499,7 @@ XG_MULT = 2.0     # ...and be betting more than this x ITS OWN career median
 XG_NEED = 2       # ...and there must be this many of them on the side
 
 
-def mark_xgate(hits):
+def mark_xgate(hits, indep=None):
     """Stamp `xg_sharps` / `xg_ok`: distinct qualifying sharps on this row's own
     side who each clear XG_HOLD and sit above XG_MULT x their OWN career median.
 
@@ -489,6 +509,9 @@ def mark_xgate(hits):
     still applied separately by picks.contested() — measured on the research
     corpus, keeping that stricter asymmetric veto beat making it symmetric
     (+8.78% vs +1.08%), so this gate ADDS to it rather than replacing it.
+
+    `indep` collapses copycat / same-owner wallets to one sharp, the same way
+    mark_consensus does. `xg_sharps_raw` keeps the uncollapsed count.
 
     Requires wallethist.annotate() to have run first: `hist_ok` is what makes
     vs_hist trustworthy (>= 20 wagers, >= $250 median), and a wallet with no
@@ -505,6 +528,7 @@ def mark_xgate(hits):
     forward test rather than a finding. Shipped live at Santhosh's direction.
     """
     lean = defaultdict(lambda: defaultdict(set))
+    lean_raw = defaultdict(lambda: defaultdict(set))
     for h in hits:
         if "conv" not in h or not passes(h, min_score=0):
             continue
@@ -513,11 +537,14 @@ def mark_xgate(hits):
         if not h.get("hist_ok") or (h.get("vs_hist") or 0) <= XG_MULT:
             continue
         grp, tok = _lean(h)
-        lean[(h["slug"], grp)][tok].add(h["wallet"])
+        lean[(h["slug"], grp)][tok].add(_vote(h, indep))
+        lean_raw[(h["slug"], grp)][tok].add(h["wallet"])
     for h in hits:
         grp, tok = _lean(h)
         n = len(lean.get((h["slug"], grp), {}).get(tok, ()))
+        n_raw = len(lean_raw.get((h["slug"], grp), {}).get(tok, ()))
         h["xg_sharps"], h["xg_ok"] = n, n >= XG_NEED
+        h["xg_sharps_raw"] = n_raw
     return hits
 
 
@@ -730,7 +757,14 @@ def main():
     annotate_record(hits)                 # thin / cold, 2026-10-14
     for h in hits:
         h["conv"] = conviction(h)
-    mark_consensus(hits)
+    indep = None
+    try:
+        import independence as _IND
+        indep = _IND.prepare_hits(hits, dry_run="--independence-dry-run" in sys.argv)
+    except Exception as _e:
+        print(f"(independence filter skipped: {_e})", file=sys.stderr)
+        indep = None
+    mark_consensus(hits, indep=indep)
     if LINEMOVE:
         import linemove
         for h in hits:

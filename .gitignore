@@ -7,6 +7,9 @@ signals.jsonl
 picks.jsonl
 orders.jsonl
 wallethist.json
+independence.json
+wallet-clusters.csv
+wallet-clusters.json
 tails.jsonl
 tail.json
 alerts-posted.jsonl
