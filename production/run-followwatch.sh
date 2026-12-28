@@ -13,7 +13,7 @@ LOG=followwatch.log
 EMAIL_TO="${FOLLOW_EMAIL_TO:?set FOLLOW_EMAIL_TO (Santhosh only)}"
 . "$(dirname "$0")/sendmail.sh"
 
-OUT=$(perl -e 'alarm 120; exec @ARGV' python3 followwatch.py 2>>"$LOG")
+OUT=$(perl -e 'alarm 120; exec @ARGV' "${PYTHON:-python3}" followwatch.py 2>>"$LOG")
 CODE=$?
 if [ $CODE -ne 0 ]; then
   N=$(( $(cat followwatch-fails 2>/dev/null || echo 0) + 1 )); echo $N > followwatch-fails

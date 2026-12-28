@@ -1,6 +1,6 @@
 # Followed-wallet bet emails (followwatch)
 
-Emails one person every time a followed Polymarket wallet places a bet. First wallet: GetsOnBase
+Emails one person every time a followed Polymarket trader places a bet. First wallet: GetsOnBase
 (`0x018d6c652ca2f1d428a1186faafcf03b537eac8a`). Added 2026-12-28 at Santhosh's request:
 every bet, any size, pregame or live, none of the big board's filters.
 
@@ -31,3 +31,24 @@ only exists on the Mac.
 
     python3 followwatch.py --seed   # mark everything current as already sent (first install)
     python3 followwatch.py --dry    # show what would be sent
+
+## 2026-12-28: look-alike traders added
+
+Santhosh asked to be emailed when any of the look-alikes from `research/lookalike` trades.
+`TRADERS` in followwatch.py lists 8 traders over 11 wallets; an operator's wallets are one
+trader, so the same bet from both is one email. Sells are emailed too ("SOLD").
+
+Expected email volume, from each trader's last 30 days (Nov 28 to Dec 28) through the same rules:
+
+| Trader | Bets | Follow-ups | Emails/day | Busiest day | Median bet |
+|---|---|---|---|---|---|
+| Notradecopy/GamblingAddict12345 (0x5213 + 0xeaac) | 1,642 (248 sells) | 162 | 60 | 101 | $51 |
+| 1l2ihj34li12u34 (0xb52e) | 182 | 50 | 7.7 | 20 | $5,880 |
+| HyugaPS (0xce81) | 59 | 5 | 2.1 | 8 | $5,134 |
+| DelidelaDele (0x95c6) | 21 | 7 | 0.9 | 6 | $1,769 |
+| OhWhenTheReds (0x918b) | 2 | 0 | 0.1 | 2 | $21,283 |
+| GetsOnBase, 0x7ad7, 14-wallet network (2 wallets watched) | 0 | 0 | 0 | 0 | |
+
+Python: the wrapper runs `$PYTHON` (plist sets /usr/bin/python3). The Mac's PATH python3
+is 3.8, which lacks zoneinfo; that broke every run from 13:20 to 15:00 on Dec 28 (the failure
+email fired at 13:32).
