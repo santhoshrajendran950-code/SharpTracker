@@ -40,6 +40,8 @@ wallets.json
 trades.jsonl
 market_meta.json
 keep_list.txt
+midterms/
+catskill-store/
 
 # --- noise -------------------------------------------------------------------
 __pycache__/

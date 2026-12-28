@@ -344,7 +344,7 @@ post-mortem (Cobalt Osprey) → EXP-032. Four picks unsettled, two stale.
 
 ## EXP-038 — Midterm 2026 political follow list (Santhosh, 2026-11-04)
 
-- **Status:** proposed. Design agreed 2026-11-04; collector not built, no results seen.
+- **Status:** proposed. Design agreed 2026-11-04. Collector built 2026-12-28 (`research/exp038.py`, `research/catskill/`); no results seen.
 - **Hypothesis:** some wallets that forecast the 2026 general election better than the market before polls opened keep that edge in separate political markets, and their high-conviction positions are the more accurate ones.
 - **Output:** a private follow list for future political markets. It changes nothing live, including `macro.py`, without Santhosh's word. Wallet-level data stays under `~/nl-research/midterms/`; only wallet-free aggregates enter this repo (docs/exclusions.md).
 - **Data on 2026-11-04:** gamma tag `midterms` has 1,383 events, 13,736 markets, ~$500M volume, ~$379M of it in markets closed at a final price. The tag also holds primaries and older markets. Data API v1 answers 410, so `research/lib/check.py` cannot be reused; the collector calls v2 directly with cursor paging. The T-60 corpus does not apply.

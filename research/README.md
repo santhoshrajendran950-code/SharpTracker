@@ -22,3 +22,12 @@ Pipeline, per window (e.g. `windows/2025-10/`):
 Every stage is resumable (checkpoints in the window dir) and rate-limited to
 concurrency 2 — the data-api throttles hard and a failed call is counted,
 never swallowed.
+
+## EXP-038 and other non-sports categories
+
+`research/exp038.py` is the pre-registered midterm collector. Shared
+category-level scoring (Economics, Politics, Finance, long-dated Crypto)
+lives in `research/catskill/`. Run instructions: `research/EXP-038.md`.
+Wallet-level output stays under `~/nl-research/`; tests need no network:
+
+    python3 -m unittest tests/test_catskill.py tests/test_exp038.py
