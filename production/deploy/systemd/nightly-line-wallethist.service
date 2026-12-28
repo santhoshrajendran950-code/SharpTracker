@@ -1,0 +1,12 @@
+[Unit]
+Description=Nightly Line — wallet history build + backfill (reads /opt/nl-research)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=nightly
+WorkingDirectory=/opt/nightly-line
+EnvironmentFile=/opt/nightly-line/deploy/nightly-line.env
+ExecStart=/bin/bash /opt/nightly-line/run-wallethist.sh
+TimeoutStartSec=14400

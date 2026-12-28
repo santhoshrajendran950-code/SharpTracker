@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly Line — wallet history build + backfill (reads /opt/nl-research) (timer)
+
+[Timer]
+OnCalendar=*-*-* 04:30:00
+AccuracySec=15s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

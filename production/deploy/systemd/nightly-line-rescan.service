@@ -1,0 +1,12 @@
+[Unit]
+Description=Nightly Line — weekly sharp-wallet rescan (first good run of the week wins)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=nightly
+WorkingDirectory=/opt/nightly-line
+EnvironmentFile=/opt/nightly-line/deploy/nightly-line.env
+ExecStart=/bin/bash /opt/nightly-line/run-rescan.sh
+TimeoutStartSec=10800

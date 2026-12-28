@@ -1,131 +1,123 @@
-# RUNBOOK — move the public pipeline off the Mac
+# RUNBOOK — move everything off the Mac
 
-Everything that posts to X/Discord or emails alerts runs on the server. The Mac keeps
-only the private bet-log jobs (settle, dayledger, weeksheet, weekpost) and manual
-`big board`. Written 2026-10-01 after the Mac hibernated at 7:51 PM on 1% battery and
-every scan was dead for 13 hours.
+Updated 2026-12-28. The goal changed from October's plan: **every** job moves,
+the private ledger jobs and the getsonbase watcher included, so the laptop can
+stay shut. The Mac becomes the place code is edited, nothing more.
 
-What moves: picks · alert · catalyst · windows · morningscan · picksresults · discover
-· linearchive · xboard (18 waves → 1 timer) · xboardmlb · watchdog.   (11 timers)
-Discord is OFF (2026-10-01): public channel is X; private channel is email.
-What stays on the Mac: settle (Sun 23:59 weekly) · dayledger · weeksheet · weekpost (bets.jsonl + Drive)
-· tail + place (Novig keys, private ledgers) · wallethist (builds from ~/nl-research; its output is
-pushed to the server nightly, step 9) · slateboard (Discord only, which is off).
+What runs on the server (systemd timers in `deploy/systemd/`, New York time):
+
+| Group | Units |
+| --- | --- |
+| Board, picks, alerts | picks · alert · catalyst · windows · morningscan · picksresults · discover · linearchive |
+| X boards | xboard (18 waves) · xboardmlb |
+| Health | watchdog (+ healthchecks.io ping) |
+| Alerts | followwatch (getsonbase, every minute) |
+| Weekly | rescan (Mon) · settle (Sun 23:59) · weeksheet (Mon 08:00) · weekpost (Mon 15:00) |
+| Ledgers | dayledger (10:30) · placesettle (06:50) |
+| Novig | tail · place · novigdepth · tennis |
+| Research | wallethist (04:30, reads /opt/nl-research) |
+
+What the server does differently from the Mac:
+
+* **Mail** goes through `deploy/mailer.py` (SMTP or Resend, settings from the env
+  file). There is no claude CLI, so the old Claude + Gmail path never runs.
+* **Weekly sheet**: no Drive connector. `settle.refresh_sheet` saves
+  `sheets/<week>.csv` (mode 600) and, if `SHEET_EMAIL_TO` is set to one address,
+  mails it there. Patch: `server-patches/settle.patch`.
+* **weekpost** mails through mailer.py. Patch: `server-patches/weekpost.patch`.
+* **Novig key ids** come from the env file (`NOVIG_*_KEY_ID[_PAPER]`); the PEM
+  files come across with the copy. Patch: `server-patches/novig.patch`.
+* **Mac pop-ups**: `/usr/bin/osascript` is `deploy/osascript-shim.py`. Failures and
+  the titles in `NOTIFY_TITLES` become emails; the ones a job already emails
+  (Sharp Alert, Catalyst, watchdog) are dropped. Same notice at most once an hour.
+* `~/.nightly-line` and `~/nl-research` are links in `/home/nightly` to
+  `/opt/nightly-line` and `/opt/nl-research`, so paths in the code work unchanged.
+
+The patches are applied to the server's copy by `push-to-server.sh`. The same
+changes are in this repo's `production/*.py`, but the Mac's live files are not
+changed by any of this.
 
 ----------------------------------------------------------------------------------
-## 1. Box  (10 min)
-Hetzner CX22 (~€4/mo) or DigitalOcean $6 droplet · Ubuntu 24.04 · 1 vCPU / 2 GB is plenty.
-Add your SSH key at creation. Then:
+## 0. Reachability test (before anything else)
+Rent the server (step 1), log in, and run:
 
-    ssh root@SERVER
-    apt-get update && apt-get -y upgrade && reboot
+    for u in https://data-api.polymarket.com/v2/trades?limit=1 https://gamma-api.polymarket.com/events?limit=1 \
+             https://clob.polymarket.com/ https://api.the-odds-api.com/v4/sports https://api.x.com/2/tweets \
+             https://smtp.gmail.com https://hc-ping.com/; do
+      printf '%-55s %s\n' "$u" "$(curl -s -o /dev/null -m 15 -w '%{http_code}' "$u")"; done
 
-## 2. Email key + dead-man's switch  (15 min)
-resend.com → API key, verify a sending domain (add the SPF/DKIM records it shows), or use
-onboarding@resend.dev to test. SMTP (any provider) works instead: MAIL_BACKEND=smtp.
-Every job mails through deploy/mailer.py (via sendmail.sh), on the Mac too: there the settings
-come from Keychain items under service `nightly-line-mail`, e.g.
-    security add-generic-password -s nightly-line-mail -a RESEND_API_KEY -w
-    security add-generic-password -s nightly-line-mail -a MAIL_FROM -w 'Nightly Line <alerts@yourdomain.com>'
-Until those exist the Mac falls back to the old claude path and logs LEGACY.
+200/401/404/405 = reachable. 403/451/000 on a Polymarket line = region blocked:
+delete the server, try another region. (smtp.gmail.com prints 000 over https; test
+mail in step 6 instead.)
 
-healthchecks.io → new check, cron schedule `*/15 9-23 * * *`, grace 20 min, your email as the
-alert. Its ping URL goes in HEALTHCHECK_URL (server env file) or, on the Mac,
-    security add-generic-password -s nightly-line-healthcheck -a url -w '<ping url>'
-The watchdog pings it every run; if the box dies, the pings stop and the service emails you.
+## 1. Server
+Hetzner Cloud CX33 (4 vCPU, 8 GB, 80 GB) in Germany, Ubuntu 24.04, SSH key
+`~/.ssh/sharptracker` (make it with `ssh-keygen -t ed25519 -f ~/.ssh/sharptracker`).
+US sites offer only the CPX line. Firewall: inbound TCP 22 only.
 
-## 3. Export the Mac's secrets — ON THE MAC, in Terminal, never through chat
-Each prints one value; paste each into the env file in step 4 over SSH.
+## 2. Accounts
+Gmail app password (Google Account > Security > App passwords) or Resend.
+healthchecks.io check: cron `*/15 9-23 * * *`, America/New_York, grace 20 min.
 
-    security find-generic-password -s the-odds-api         -a odds          -w   # ODDS_API_KEY  (or: cat ~/.nightly-line/.odds-key)
-    security find-generic-password -s nightly-line-x       -a api_key       -w   # X_API_KEY
-    security find-generic-password -s nightly-line-x       -a api_secret    -w   # X_API_SECRET
-    security find-generic-password -s nightly-line-x       -a access_token  -w   # X_ACCESS_TOKEN
-    security find-generic-password -s nightly-line-x       -a access_secret -w   # X_ACCESS_SECRET
+## 3. Copy (ON THE MAC, from this repo)
+    production/deploy/push-to-server.sh SERVER_IP
 
-## 4. Copy code + state up  (ON THE MAC)
-    SERVER=root@SERVER
-    ssh $SERVER 'mkdir -p /opt/nightly-line'
-    rsync -av --exclude '*.log' --exclude '__pycache__' --exclude '*.bak-*' \
-      --exclude 'bets.jsonl' --exclude 'lines/' --exclude 'ledgers/*.md' \
-      ~/.nightly-line/ $SERVER:/opt/nightly-line/
-    # state that MUST come across (public record + codename continuity):
-    scp ~/.nightly-line/.anon-salt ~/.nightly-line/aliases.json ~/.nightly-line/picks.jsonl \
-        ~/.nightly-line/signals.jsonl ~/.nightly-line/alerts-posted.jsonl ~/.nightly-line/trusted.json \
-        ~/.nightly-line/discovered.json ~/.nightly-line/check-snapshot.json \
-        ~/.nightly-line/check-alert-snapshot.json ~/.nightly-line/wallethist.json \
-        $SERVER:/opt/nightly-line/
-    # wallethist.json is REQUIRED: without it every row has no career median, the
-    # EXP-034 gate fails closed, and no pick ever qualifies.
-    # bets.jsonl is excluded above on purpose. It never goes to the server.
+Copies ~/.nightly-line (live code, state, ledgers, .anon-salt, Novig PEMs) and
+~/nl-research (10 GB), lays deploy/ over it, applies the patches.
 
-## 5. Configure  (ON THE SERVER)
-    ssh root@SERVER
+## 4. Env file (ON THE SERVER, by Santhosh)
+    cp /opt/nightly-line/deploy/nightly-line.env.example /opt/nightly-line/deploy/nightly-line.env
+    nano /opt/nightly-line/deploy/nightly-line.env      # keep DRY_RUN=1
+
+Mac values, one per command, in the Mac's Terminal (never through chat):
+
+    security find-generic-password -s the-odds-api   -a odds          -w   # ODDS_API_KEY
+    security find-generic-password -s nightly-line-x -a api_key       -w   # X_API_KEY
+    security find-generic-password -s nightly-line-x -a api_secret    -w   # X_API_SECRET
+    security find-generic-password -s nightly-line-x -a access_token  -w   # X_ACCESS_TOKEN
+    security find-generic-password -s nightly-line-x -a access_secret -w   # X_ACCESS_SECRET
+    security find-generic-password -s novig -a key-id             -w       # NOVIG_KEY_ID
+    security find-generic-password -s novig -a key-id-paper       -w       # NOVIG_KEY_ID_PAPER
+    security find-generic-password -s novig -a trade-key-id-paper -w       # NOVIG_TRADE_KEY_ID_PAPER
+    security find-generic-password -s novig -a mgmt-key-id-paper  -w       # NOVIG_MGMT_KEY_ID_PAPER
+
+FOLLOW_EMAIL_TO and MAIL_TO: the addresses the Mac uses today (the followwatch
+plist and the alert scripts). No comment after a value on the same line.
+
+## 5. Install (ON THE SERVER)
+    sudo bash /opt/nightly-line/deploy/install.sh
+
+## 6. Verify — one DRY_RUN day
     cd /opt/nightly-line
-    cp deploy/nightly-line.env.example deploy/nightly-line.env
-    nano deploy/nightly-line.env        # paste the step-3 values; keep DRY_RUN=1 for now
-    chmod 600 deploy/nightly-line.env .anon-salt aliases.json
+    sudo -u nightly bash -c 'set -a; . deploy/nightly-line.env; echo test | python3 deploy/mailer.py "SharpTracker test"'
+    sudo -u nightly bash -c 'set -a; . deploy/nightly-line.env; python3 oddskey.py'
+    sudo -u nightly bash -c 'set -a; . deploy/nightly-line.env; python3 -c "import novig; print(novig.status())"'
+    systemctl list-timers --no-pager | grep nightly-line     # every unit has a NEXT time
+    sudo systemctl start nightly-line-watchdog.service       # healthchecks.io shows a ping
+    journalctl -u 'nightly-line-*' -p err --since today --no-pager
 
-## 6. Install  (ON THE SERVER)
-    sudo bash deploy/install.sh
-Installs python3/curl/chromium/fonts, creates the `nightly` user, installs 11 service+timer
-pairs from deploy/systemd/ (10), sets TZ, enables all timers. If it prints "chromium did not run
-headless", install Google Chrome's .deb and set CHROME_BIN in the env file.
+The Mac keeps running meanwhile. Compare the server's picks.log to the Mac's.
+followwatch runs too: expect each getsonbase bet emailed twice during the test day.
 
-## 7. Verify — DRY_RUN day  (ON THE SERVER)
-    sudo -u nightly bash -c 'set -a; . deploy/nightly-line.env; python3 oddskey.py'     # "key found", never printed
-    sudo -u nightly bash -c 'set -a; . deploy/nightly-line.env; python3 xpost.py --check-media'
-    systemctl list-timers --no-pager | grep nightly-line        # 11 timers, all with a NEXT time
-    sudo -u nightly bash -c 'set -a; . deploy/nightly-line.env; echo test | python3 deploy/mailer.py "Nightly Line test"'   # "resend 200"
-    sudo systemctl start nightly-line-watchdog.service          # healthchecks.io shows a ping
-    sudo systemctl start nightly-line-picks.service && tail -5 picks.log
-        # expect: "... · board NNs" and, if a pick qualified, "!! X post FAILED: DRY_RUN (not sent)"
-    sudo systemctl start nightly-line-alert.service && tail -3 alert.log
-    journalctl -u nightly-line-picks.service -n 30 --no-pager   # python tracebacks land here
-Leave it 24 h. Compare the server's picks.log to the Mac's: same picks, same sizes, same
-times (±1 min). DRY_RUN picks are written to the SERVER's picks.jsonl but never posted —
-before cutover, re-copy picks.jsonl from the Mac (step 8b) so the server's ledger is the
-real one.
+## 7. Cutover (inside ~10 minutes, in this order)
+a. ON THE MAC — stop every job:
 
-## 8. Cutover  (do all of it inside ~10 minutes, in this order)
- a. ON THE MAC — stop every public job (the private ones stay):
-    for j in picks picksresults alert catalyst windows morningscan discover linearchive \
-             xboardmlb xboard00 xboard01 xboard02 xboard03 xboard04 xboard05 \
-             xboard06 xboard07 xboard08 xboard09 xboard10 xboard11 xboard12 xboard13 \
-             xboard14 xboard15 xboard16 xboard17 watchdog; do
-      launchctl unload ~/Library/LaunchAgents/com.nightlyline.$j.plist; done
-    launchctl list | grep nightlyline          # only the private jobs: settle, dayledger, weeksheet,
-                                               # weekpost, tail, place, placesettle, wallethist, slateboard
- b. ON THE MAC — push the final state:
-    scp ~/.nightly-line/picks.jsonl ~/.nightly-line/signals.jsonl ~/.nightly-line/alerts-posted.jsonl \
-        ~/.nightly-line/check-snapshot.json ~/.nightly-line/check-alert-snapshot.json root@SERVER:/opt/nightly-line/
- c. ON THE SERVER — go live:
-    sed -i 's/^DRY_RUN=.*/DRY_RUN=0/' /opt/nightly-line/deploy/nightly-line.env
-    chown -R nightly:nightly /opt/nightly-line
-    sudo systemctl start nightly-line-picks.service && tail -3 /opt/nightly-line/picks.log
-One publisher at a time. If both run, every pick posts twice.
+       for f in ~/Library/LaunchAgents/com.nightlyline.*.plist; do launchctl unload "$f"; done
+       launchctl list | grep nightlyline        # nothing
 
-## 9. Nightly sync with the Mac
-    # Mac -> server, after the 04:30 wallethist build (launchd job, 04:45). Until the
-    # research corpus also lives on the server, this is the one Mac dependency left;
-    # if it lapses the server keeps working on the last copy, just a staler one.
-    rsync -a ~/.nightly-line/wallethist.json root@SERVER:/opt/nightly-line/
-    # server -> Mac (optional, for `picks.py --record` and review.py here), 00:30:
-    rsync -a root@SERVER:/opt/nightly-line/picks.jsonl root@SERVER:/opt/nightly-line/signals.jsonl \
-          root@SERVER:/opt/nightly-line/shadow.jsonl ~/.nightly-line/
-The server is authoritative from cutover on. Never rsync the other direction again.
+b. ON THE MAC — final state: `production/deploy/push-to-server.sh SERVER_IP --state`
+c. ON THE SERVER — go live:
 
-## 10. Operate
- * Health: `systemctl list-timers | grep nightly` · `tail -f /opt/nightly-line/picks.log`
- * Failures: the `N/1080 wallets · !! N FAILED` header. Occasional 5–15 is API weather;
-   sustained → widen timers (picks to */15) before touching CONCURRENCY in check.py.
- * Odds API: ~1,800 credits/day at this cadence — needs a paid tier.
- * Watchdog: nightly-line-watchdog.timer runs watchdog.sh every 15 min, 09–24: picks.log
-   silent > 30 min, the picks timer inactive, or a failed send in mail-failed.jsonl → one
-   email per 3 h, and the healthchecks ping (step 2) catches the box itself dying.
- * Shadow rules (EXP-035): shadow.jsonl fills on every pick run; `python3 shadow.py` prints
-   them beside the live gate. Never posted.
- * Updating code: edit on the Mac, test, then `rsync` only *.py/*.sh (never the state files)
-   and `sudo systemctl daemon-reload` if a unit changed.
- * Rollback: `systemctl disable --now 'nightly-line-*'` on the server, `launchctl load` the
-   Mac plists from step 8a, copy picks.jsonl/signals.jsonl back.
+       sed -i 's/^DRY_RUN=.*/DRY_RUN=0/' /opt/nightly-line/deploy/nightly-line.env
+       touch /opt/nightly-line/.LIVE && chown -R nightly:nightly /opt/nightly-line
+
+One machine at a time, or every pick posts twice.
+
+## 8. Operate
+* Code changes: edit and test on the Mac, then `push-to-server.sh SERVER_IP --code`
+  (only *.py and *.sh; never state). `systemctl daemon-reload` if a unit changed
+  (re-run install.sh).
+* Manual board: `ssh root@SERVER_IP 'cd /opt/nightly-line && sudo -u nightly python3 bigboard.py --wide'`.
+* Health: `systemctl list-timers | grep nightly` · `tail -f /opt/nightly-line/picks.log`.
+* Rollback: `systemctl disable --now 'nightly-line-*'` on the server, `launchctl load`
+  the Mac plists, copy picks.jsonl / signals.jsonl / bets.jsonl back.

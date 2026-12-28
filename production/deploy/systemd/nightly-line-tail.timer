@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly Line — Novig tail, every 10 min (timer)
+
+[Timer]
+OnCalendar=*-*-* *:00/10
+AccuracySec=15s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

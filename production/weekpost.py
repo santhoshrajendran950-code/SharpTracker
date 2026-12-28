@@ -25,6 +25,7 @@ UNITS ONLY. UNIT_USD converts the ledger's dollars into units for reporting;
 no dollar figure is ever rendered.
 """
 import json, os, subprocess, sys
+import tempfile
 from collections import defaultdict
 from datetime import datetime, date, timedelta
 
@@ -103,6 +104,18 @@ def compose(rows, lo, hi):
 
 
 def email(subject, body):
+    # Off the Mac (no claude CLI) mail goes through deploy/mailer.py, which reads
+    # the SMTP/Resend settings from the server's env file. One recipient, as before.
+    if not os.access(CLAUDE, os.X_OK):
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
+            f.write(body)
+        try:
+            subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            "deploy", "mailer.py"), subject, f.name, "--to", EMAIL_TO],
+                           stdin=subprocess.DEVNULL, timeout=120)
+        finally:
+            os.remove(f.name)
+        return
     subprocess.run(
         [CLAUDE, "-p",
          f"Send one email using mcp__claude_ai_Gmail__send_message.\n"

@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly Line — Novig depth sampler, every 15 min (timer)
+
+[Timer]
+OnCalendar=*-*-* *:00/15
+AccuracySec=15s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

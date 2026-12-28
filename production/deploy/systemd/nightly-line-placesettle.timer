@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly Line — Novig place settle (timer)
+
+[Timer]
+OnCalendar=*-*-* 06:50:00
+AccuracySec=15s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

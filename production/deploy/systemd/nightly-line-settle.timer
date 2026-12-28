@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly Line — weekly settle of the bet ledger (timer)
+
+[Timer]
+OnCalendar=Sun *-*-* 23:59:00
+AccuracySec=15s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

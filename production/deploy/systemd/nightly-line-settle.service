@@ -1,0 +1,12 @@
+[Unit]
+Description=Nightly Line — weekly settle of the bet ledger
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=nightly
+WorkingDirectory=/opt/nightly-line
+EnvironmentFile=/opt/nightly-line/deploy/nightly-line.env
+ExecStart=/bin/bash /opt/nightly-line/run-settle.sh
+TimeoutStartSec=1800

@@ -1,0 +1,19 @@
+diff --git a/production/novig.py b/production/novig.py
+index 922907b..106131d 100644
+--- a/production/novig.py
++++ b/production/novig.py
+@@ -78,10 +78,12 @@ def _key(scope="read"):
+     acct, pem = KEY_FILES[scope]
+     sfx = _sfx()
+     if scope == "read":
+-        kid = get("novig", acct + sfx, env="NOVIG_KEY_ID")
++        kid = get("novig", acct + sfx, env="NOVIG_KEY_ID" + ("_PAPER" if sfx else ""))
+         pemp = os.environ.get("NOVIG_PEM") or str(HOME / pem.format(sfx=sfx))
+     else:
+-        kid = get("novig", acct + sfx)
++        # NOVIG_TRADE_KEY_ID[_PAPER] / NOVIG_MGMT_KEY_ID[_PAPER]: the server has no Keychain
++        kid = get("novig", acct + sfx,
++                  env=f"NOVIG_{scope.upper()}_KEY_ID" + ("_PAPER" if sfx else ""))
+         pemp = str(HOME / pem.format(sfx=sfx))
+     if not kid or not Path(pemp).exists():
+         raise NotConfigured(

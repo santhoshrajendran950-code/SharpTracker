@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly Line — weekly results post (timer)
+
+[Timer]
+OnCalendar=Mon *-*-* 15:00:00
+AccuracySec=15s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

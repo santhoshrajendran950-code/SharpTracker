@@ -14,10 +14,21 @@ if ! chromium --headless=new --disable-gpu --screenshot=/tmp/.chromium-test.png 
 fi
 
 echo "==> user + directory"
-id -u nightly >/dev/null 2>&1 || useradd --system --home "$APP" --shell /usr/sbin/nologin nightly
-mkdir -p "$APP"
-chown -R nightly:nightly "$APP"
+# The code reads ~/.nightly-line and ~/nl-research (Path.home()), so the nightly
+# user gets a real home whose two links point at /opt.
+id -u nightly >/dev/null 2>&1 || useradd --system --create-home --home-dir /home/nightly --shell /usr/sbin/nologin nightly
+mkdir -p "$APP" /opt/nl-research /home/nightly
+ln -sfn "$APP" /home/nightly/.nightly-line
+ln -sfn /opt/nl-research /home/nightly/nl-research
+chown -R nightly:nightly "$APP" /opt/nl-research /home/nightly
 chmod +x "$APP"/*.sh "$APP"/deploy/*.sh
+# private records: the nightly user only
+for f in bets.jsonl .novig-*.pem followwatch-state.json; do
+  for g in "$APP"/$f; do [ -e "$g" ] && chmod 600 "$g"; done
+done
+
+echo "==> Mac pop-ups become emails (osascript stand-in)"
+[ -e /usr/bin/osascript ] || install -m755 "$APP/deploy/osascript-shim.py" /usr/bin/osascript
 
 if [ ! -f "$APP/deploy/nightly-line.env" ]; then
   echo "!! $APP/deploy/nightly-line.env is missing."
@@ -36,6 +47,7 @@ echo "==> timezone"
 timedatectl set-timezone America/New_York || true
 
 echo "==> systemd units"
+rm -f /etc/systemd/system/nightly-line-scan.service /etc/systemd/system/nightly-line-scan.timer   # replaced by morningscan
 install -m644 "$APP"/deploy/systemd/*.service /etc/systemd/system/
 install -m644 "$APP"/deploy/systemd/*.timer   /etc/systemd/system/
 systemctl daemon-reload

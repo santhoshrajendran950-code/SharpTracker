@@ -1,0 +1,48 @@
+diff --git a/production/settle.py b/production/settle.py
+index c60578d..225b854 100644
+--- a/production/settle.py
++++ b/production/settle.py
+@@ -24,7 +24,7 @@ ledger by hand, so the proposals are printed first and --apply is required.
+ PRIVATE. Reads and writes bets.jsonl. The only destination off this machine is
+ Santhosh's own Drive folder, the same one run-weeksheet.sh writes to.
+ """
+-import json, os, re, subprocess, sys
++import json, os, re, shutil, subprocess, sys
+ from collections import defaultdict
+ from datetime import datetime, date, timedelta, timezone
+ 
+@@ -352,6 +352,25 @@ def resolve(bet, events, day, ledger=None, cache=None):
+     return None, "unhandled pick type"
+ 
+ 
++def _sheet_offline(week, csv):
++    """Server path (no claude CLI, so no Drive connector): keep the week's CSV in
++    sheets/<week>.csv next to this file. If SHEET_EMAIL_TO is set (ONE address,
++    your own), also mail it there. Nothing is sent unless that is set."""
++    out_dir = os.path.join(HERE, "sheets")
++    os.makedirs(out_dir, exist_ok=True)
++    dest = os.path.join(out_dir, f"{week}.csv")
++    shutil.move(csv, dest)          # /tmp may be another filesystem
++    os.chmod(dest, 0o600)
++    print(f"  sheet {week}: saved {dest}")
++    to = os.environ.get("SHEET_EMAIL_TO", "").strip()
++    if to and "," not in to:
++        r = subprocess.run([sys.executable, os.path.join(HERE, "deploy", "mailer.py"),
++                            f"Ledger week {week}", dest, "--to", to],
++                           stdin=subprocess.DEVNULL, timeout=120)
++        print(f"  sheet {week}: {'emailed' if r.returncode == 0 else 'email FAILED'}")
++    return True
++
++
+ def refresh_sheet(day):
+     """Regenerate that week's sheet in Drive — update if it exists, else create."""
+     d = datetime.fromisoformat(day).date()
+@@ -363,6 +382,8 @@ def refresh_sheet(day):
+     if r.returncode != 0:
+         print("!! weeksheet.py failed — sheet NOT refreshed", file=sys.stderr)
+         return False
++    if not os.access(CLAUDE, os.X_OK):
++        return _sheet_offline(week, csv)
+     # update_file changes METADATA only — it has no content parameter, so a
+     # sheet is refreshed by trashing the old one and creating its replacement
+     # under the same title. Trash, not delete: the previous week is recoverable.
